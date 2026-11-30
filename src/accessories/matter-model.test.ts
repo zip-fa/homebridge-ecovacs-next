@@ -136,6 +136,11 @@ describe('operational state', () => {
     expect(operationalState(state({ docked: true, station: 'washing' }))).toBe(
       OPERATIONAL.cleaningMop,
     );
+    expect(
+      operationalState(
+        state({ docked: true, charging: true, station: 'drying' }),
+      ),
+    ).toBe(OPERATIONAL.charging);
     expect(operationalState(state({ docked: true, station: 'emptying' }))).toBe(
       OPERATIONAL.emptyingDustBin,
     );

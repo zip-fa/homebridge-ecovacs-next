@@ -150,7 +150,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
     );
 
     const accessories = robots.map(
-      (robot) => new MatterRobot(this.api, robot, this.log),
+      (robot) => new MatterRobot(this.api, robot, robot.log),
     );
     const uuids = new Set(accessories.map((a) => a.uuid));
     const gone = [...this.cachedMatter.values()].filter(
@@ -192,7 +192,7 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       }
 
       kept.add(id);
-      new HapRobot(this.api, accessory, robot, this.log);
+      new HapRobot(this.api, accessory, robot, robot.log);
     }
 
     this.api.registerPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, added);

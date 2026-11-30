@@ -2,6 +2,16 @@
 
 All notable changes to `homebridge-ecovacs-next` (and, before the fork, `@homebridge-plugins/homebridge-ecovacs`) will be documented in this file.
 
+## v9.0.2 (2026-11-30)
+
+### Fixed
+
+- fix(matter): Home offered no Start while the station dried the mop, which on some stations is
+  hours after every clean. Drying now shows as docked or charging; washing still shows as cleaning
+  the mop
+- fix: the Matter and HomeKit log lines name their robot, and a refresh that changed nothing no
+  longer logs an empty line
+
 ## v9.0.1 (2026-11-30)
 
 ### Fixed

@@ -124,7 +124,8 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
   constructor(
     public readonly device: DeviceInfo,
     private readonly cloud: Commands,
-    private readonly log: Log,
+    /** Logs with the robot's name, for the accessories built on it */
+    public readonly log: Log,
     profile?: RobotProfile,
   ) {
     super();
@@ -521,7 +522,12 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
       }
     }
 
-    this.log.debug(`${command}: ${changes(this.state, next)}`);
+    const changed = changes(this.state, next);
+
+    if (changed) {
+      this.log.debug(`${command}: ${changed}`);
+    }
+
     this.state = next;
     this.pollWhileCleaning();
     this.emit('state', next);

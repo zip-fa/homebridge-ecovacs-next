@@ -344,7 +344,9 @@ export function operationalState(state: RobotState): number {
     return OPERATIONAL.emptyingDustBin;
   }
 
-  if (state.station === 'washing' || state.station === 'drying') {
+  // Drying is left out: it takes hours, and Home offers no Start while a
+  // robot cleans its mop, though the robot would start (as from the app)
+  if (state.station === 'washing') {
     return OPERATIONAL.cleaningMop;
   }
 

@@ -47,7 +47,8 @@ type Handler = (...args: unknown[]) => unknown;
  *   robot has them, else four water levels where it has those. Changeable
  *   mid-clean
  * - rvcOperationalState: pause, resume, go home; station work (emptying, mop
- *   washing and drying) and charging, and every fault the robot reports
+ *   washing; drying shows as docked or charging, so Home still offers Start)
+ *   and charging, and every fault the robot reports
  *   (matter.js raises the OperationalError event for it). While cleaning,
  *   the countdown to the estimated end
  * - serviceArea: the rooms of each saved map, and its furniture as areas of
