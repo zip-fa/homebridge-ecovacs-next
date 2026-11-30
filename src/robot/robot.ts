@@ -1,11 +1,20 @@
 import { EventEmitter } from 'node:events';
 
-import type { DeviceInfo, EcovacsCloud } from '../ecovacs/cloud.js';
+import type { DeviceInfo, RobotReply } from '../ecovacs/cloud.js';
 import type { Json } from '../ecovacs/http.js';
 import { UNSUPPORTED } from '../ecovacs/cloud.js';
 
 import type { Room, RobotState } from './state.js';
 import { initialState, parseRooms, reduce } from './state.js';
+
+/** Sends a command to a robot - the cloud, renewing its session as needed */
+export interface Commands {
+  command(
+    device: DeviceInfo,
+    name: string,
+    data?: unknown,
+  ): Promise<RobotReply>;
+}
 
 export interface Log {
   info(message: string): void;
@@ -73,7 +82,7 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
 
   constructor(
     public readonly device: DeviceInfo,
-    private readonly cloud: EcovacsCloud,
+    private readonly cloud: Commands,
     private readonly log: Log,
   ) {
     super();
