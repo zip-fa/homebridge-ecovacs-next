@@ -4,8 +4,14 @@ import type { DeviceInfo, RobotReply } from '../ecovacs/cloud.js';
 import type { Json } from '../ecovacs/http.js';
 import { UNSUPPORTED } from '../ecovacs/cloud.js';
 
-import type { Room, RobotState } from './state.js';
-import { initialState, parseRooms, reduce } from './state.js';
+import type { CleanTask, Furniture, Room, RobotState } from './state.js';
+import {
+  initialState,
+  parseFurniture,
+  parseRooms,
+  reduce,
+  TASK,
+} from './state.js';
 
 /** Sends a command to a robot - the cloud, renewing its session as needed */
 export interface Commands {
@@ -34,11 +40,19 @@ export class RobotCommandError extends Error {
   }
 }
 
+/** What was learnt about a robot, kept so the next start need not ask again */
+export interface RobotProfile {
+  workState: boolean;
+  /** Commands the robot does not answer */
+  unsupported: string[];
+}
+
 /** Ecovacs suction levels, quietest first */
 export const SUCTION = { quiet: 1000, standard: 0, max: 1, maxPlus: 2 };
 
 /** What to clean, kept so a paused task can be started again */
-type Task = { type: 'auto' } | { type: 'rooms'; rooms: Room[] };
+type Task =
+  { type: 'auto' } | { type: 'areas'; rooms: Room[]; furniture: Furniture[] };
 
 /** The reads that make up the robot's state, apart from the one the dialect picks */
 const READS: [string, Json?][] = [
@@ -51,9 +65,30 @@ const READS: [string, Json?][] = [
   ['getAutoEmpty'],
   ['getCachedMapInfo'],
   ['getPos', ['chargePos', 'deebotPos']],
+  ['getCleanTaskQueue'],
+  ['getWorkProgressReport'],
 ];
 
+/** Read again while cleaning, as the robot does not push these */
+const CLEANING_READS = ['getCleanTaskQueue', 'getWorkProgressReport', 'getPos'];
+
 const REFRESH_DELAY_MS = 2_000;
+const CLEANING_POLL_MS = 20_000;
+
+/** Area types in a clean queue task */
+const AREA = { room: 0, furniture: 2 };
+
+/** Queue tasks still to finish */
+const UNFINISHED = new Set([
+  TASK.queued,
+  TASK.pending,
+  TASK.cleaning,
+  TASK.paused,
+  TASK.goingTo,
+]);
+
+export const isUnfinished = (task: CleanTask): boolean =>
+  UNFINISHED.has(task.status);
 
 /**
  * One robot: its state, kept current from pushes and reads, and the commands
@@ -63,7 +98,10 @@ const REFRESH_DELAY_MS = 2_000;
  * - the state dialect (WorkState or CleanInfo_V2) is picked once, by asking
  * - commands a robot does not know are remembered and not sent again
  * - room lists come from getMapSet_V2, or getMapSet on older robots
- * - rooms are cleaned with freeClean on newer robots, spotArea on older ones
+ * - rooms are cleaned with freeClean on newer robots, spotArea on older ones;
+ *   furniture only on the newer ones
+ * - newer robots keep a clean queue, which says how far each room is and lets
+ *   one be dropped mid-clean; older ones have none
  * - an older robot that reports idle after a pause is still shown paused, and
  *   a resume it refuses starts the paused task again
  *
@@ -79,13 +117,34 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
   private dialectKnown = false;
   private roomsKey = '';
   private refreshTimer?: NodeJS.Timeout;
+  private cleaningPoll?: NodeJS.Timeout;
+  private refreshing?: Promise<void>;
+  private markReady!: () => void;
+  /** Settles once the robot's whole state has been read the first time */
+  public readonly ready = new Promise<void>((resolve) => {
+    this.markReady = resolve;
+  });
 
   constructor(
     public readonly device: DeviceInfo,
     private readonly cloud: Commands,
     private readonly log: Log,
+    profile?: RobotProfile,
   ) {
     super();
+
+    if (profile) {
+      this.dialectKnown = true;
+      this.state = initialState(profile.workState);
+      profile.unsupported.forEach((command) => this.unsupported.add(command));
+    }
+  }
+
+  /** What was learnt about the robot; undefined until it has answered */
+  get profile(): RobotProfile | undefined {
+    return this.dialectKnown
+      ? { workState: this.state.workState, unsupported: [...this.unsupported] }
+      : undefined;
   }
 
   get name(): string {
@@ -97,8 +156,19 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     return !this.unsupported.has(command);
   }
 
-  /** Read the robot's whole state, working out its dialect on the first answer */
-  async refresh(): Promise<void> {
+  /**
+   * Read the robot's whole state, working out its dialect on the first
+   * answer. Calls while one is under way share it
+   */
+  refresh(): Promise<void> {
+    this.refreshing ??= this.readAll().finally(() => {
+      this.refreshing = undefined;
+    });
+
+    return this.refreshing;
+  }
+
+  private async readAll(): Promise<void> {
     if (!this.dialectKnown) {
       await this.probeDialect();
     }
@@ -114,10 +184,15 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     if (online !== this.state.online) {
       this.state = { ...this.state, online };
       this.log.warn(online ? 'Back online' : 'Not answering - offline?');
+      this.pollWhileCleaning();
       this.emit('state', this.state);
     }
 
     await this.loadRooms();
+
+    if (this.dialectKnown) {
+      this.markReady();
+    }
   }
 
   /**
@@ -154,9 +229,147 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
 
   // ── Commands ─────────────────────────────────────────────────────────────
 
-  async clean(rooms: Room[] = []): Promise<void> {
-    this.lastTask = rooms.length ? { type: 'rooms', rooms } : { type: 'auto' };
+  /** Clean the whole home, or only these rooms and furniture */
+  async clean(rooms: Room[] = [], furniture: Furniture[] = []): Promise<void> {
+    this.lastTask =
+      rooms.length || furniture.length
+        ? { type: 'areas', rooms, furniture }
+        : { type: 'auto' };
     await this.startTask(this.lastTask);
+  }
+
+  /**
+   * Drop a task from the clean under way, as the app's Skip does. Skipping
+   * the last one ends the clean. False when the robot keeps no queue, so it
+   * cannot skip
+   */
+  async skip(task: CleanTask): Promise<boolean> {
+    if (!this.supports('cleanTaskAction')) {
+      return false;
+    }
+
+    const left = this.state.queue.filter(isUnfinished);
+
+    if (left.length === 1 && left[0].id === task.id) {
+      await this.endClean();
+
+      return true;
+    }
+
+    return this.dropFromClean(task);
+  }
+
+  /** Drop a task from the clean queue, even the last one */
+  async dropFromClean(task: CleanTask): Promise<boolean> {
+    return this.changeQueue({ operation_type: 'delete', task_id: task.id });
+  }
+
+  /**
+   * Add rooms and furniture to the end of the clean under way, as the app
+   * adds a zone. False when the robot keeps no queue
+   */
+  async addToClean(rooms: Room[], furniture: Furniture[]): Promise<boolean> {
+    const last = this.state.queue[this.state.queue.length - 1];
+
+    if (!last || !this.supports('cleanTaskAction')) {
+      return false;
+    }
+
+    const area = (
+      mapId: string,
+      areaType: number,
+      id: string,
+      contour: [number, number][] = [],
+    ) => ({
+      task_area: {
+        map_id: Number(mapId),
+        area_type: areaType,
+        id: Number(id),
+        contour: contour.map(([x, y]) => ({ x, y, z: 0 })),
+        area_name: '',
+        fur_type: 255,
+        fur_room_id: 255,
+      },
+      // 255: the clean's own settings
+      parameter: {
+        clean_para: {
+          mode: 255,
+          water_volume: 255,
+          suction: 255,
+          efficiency: 255,
+          cycle: 255,
+        },
+        station_para: {
+          need_dry: 0,
+          need_washMop: 0,
+          need_dustCollect: 0,
+          dry_time: 255,
+          mop_mode: 0,
+          is_deepWash: 0,
+        },
+      },
+      task_id: Math.floor(Math.random() * 65536),
+      task_status: {
+        failure_reason: 255,
+        source: 0,
+        status: TASK.queued,
+        start_time: '',
+        end_time: '',
+        inser_time: '',
+      },
+      ...last.kind,
+      order: 0,
+    });
+    const content = [
+      ...rooms.map((room) => area(room.mapId, AREA.room, room.id)),
+      ...furniture.map((item) =>
+        area(item.mapId, AREA.furniture, item.id, item.outline),
+      ),
+    ];
+
+    return this.changeQueue({
+      operation_type: 'insert',
+      task_id: last.id,
+      // After that task
+      insert_position: 1,
+      content,
+    });
+  }
+
+  /** Stop the clean and send the robot home */
+  async endClean(): Promise<void> {
+    if (this.state.workState) {
+      this.pausedByUs = false;
+      await this.send('clean_V2', { act: 'stop_and_return' });
+
+      return;
+    }
+
+    await this.stop();
+    await this.goHome();
+  }
+
+  /** Change the clean queue; false when the robot keeps none */
+  private async changeQueue(
+    operation: Record<string, unknown>,
+  ): Promise<boolean> {
+    try {
+      await this.send('cleanTaskAction', {
+        params: [{ intent: 'update', agent: [operation] }],
+      });
+    } catch (err) {
+      if (err instanceof RobotCommandError && err.code === UNSUPPORTED) {
+        this.unsupported.add('cleanTaskAction');
+
+        return false;
+      }
+
+      throw err;
+    }
+
+    void this.read('getCleanTaskQueue');
+
+    return true;
   }
 
   async pause(): Promise<void> {
@@ -170,7 +383,12 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     try {
       await this.send('clean_V2', { act: 'resume' });
     } catch (err) {
-      // A robot that dropped its paused task starts it again from scratch
+      // Only a robot that answered no, having dropped its paused task, starts
+      // it again; after a timeout it may well have resumed
+      if (!(err instanceof RobotCommandError)) {
+        throw err;
+      }
+
       this.log.debug(`Resume refused (${err}), starting the task again`);
       await this.startTask(this.lastTask);
     }
@@ -223,8 +441,15 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     }
 
     const ids = task.rooms.map((room) => room.id);
+    // freeClean takes "1,<room>;" for rooms and "2,<furniture>;" for furniture
     const content = this.state.workState
-      ? { type: 'freeClean', value: ids.map((id) => `1,${id};`).join('') }
+      ? {
+          type: 'freeClean',
+          value: [
+            ...ids.map((id) => `1,${id};`),
+            ...task.furniture.map((item) => `2,${item.id};`),
+          ].join(''),
+        }
       : { type: 'spotArea', value: ids.join(','), count: 1 };
 
     await this.send('clean_V2', { act: 'start', content });
@@ -302,7 +527,32 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     }
 
     this.state = next;
+    this.pollWhileCleaning();
     this.emit('state', next);
+  }
+
+  /** Keep the queue and progress current while a clean goes on */
+  private pollWhileCleaning(): void {
+    const { activity, online } = this.state;
+    const cleaning = activity === 'cleaning' || activity === 'paused';
+
+    if (!cleaning || !online) {
+      clearInterval(this.cleaningPoll);
+      this.cleaningPoll = undefined;
+
+      return;
+    }
+
+    this.cleaningPoll ??= setInterval(() => {
+      for (const command of CLEANING_READS) {
+        if (this.supports(command)) {
+          void this.read(
+            command,
+            command === 'getPos' ? ['chargePos', 'deebotPos'] : {},
+          );
+        }
+      }
+    }, CLEANING_POLL_MS);
   }
 
   /** Read the rooms of every map, when the maps have changed or `force` */
@@ -318,12 +568,14 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
 
     this.roomsKey = key;
     const rooms: Room[] = [];
+    const furniture: Furniture[] = [];
 
     for (const id of ids) {
       rooms.push(...(await this.readRooms(id)));
+      furniture.push(...(await this.readFurniture(id)));
     }
 
-    this.state = { ...this.state, rooms };
+    this.state = { ...this.state, rooms, furniture };
     this.emit('state', this.state);
   }
 
@@ -349,6 +601,22 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     return [];
   }
 
+  private async readFurniture(mapId: string): Promise<Furniture[]> {
+    if (!this.supports('getFurnitureInfo_V2')) {
+      return [];
+    }
+
+    const data = await this.read('getFurnitureInfo_V2', { mid: mapId });
+
+    try {
+      return data === undefined ? [] : parseFurniture(mapId, data);
+    } catch (err) {
+      this.log.warn(`Could not read the furniture: ${err}`);
+
+      return [];
+    }
+  }
+
   /** Read the state again shortly, for robots that do not push every change */
   private refreshSoon(): void {
     clearTimeout(this.refreshTimer);
@@ -365,6 +633,7 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
 
   dispose(): void {
     clearTimeout(this.refreshTimer);
+    clearInterval(this.cleaningPoll);
     this.removeAllListeners();
   }
 }

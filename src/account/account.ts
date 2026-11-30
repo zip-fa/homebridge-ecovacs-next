@@ -65,6 +65,9 @@ export class Account {
     const portal = await this.portalSession();
     const cloud = new EcovacsCloud(this.region, this.login.resource, portal);
     const devices = await cloud.devices();
+    const stored = (await this.store.read(this.credentials.email)).devices;
+    const profileOf = (did: string) =>
+      stored?.find((device) => device.did === did)?.profile;
     const commands = {
       command: (device: DeviceInfo, name: string, data?: unknown) =>
         this.command(device, name, data),
@@ -72,7 +75,12 @@ export class Account {
 
     this.cloud = cloud;
     this.robots = devices.map((device) => {
-      const robot = new Robot(device, commands, this.prefixed(device.name));
+      const robot = new Robot(
+        device,
+        commands,
+        this.prefixed(device.name),
+        profileOf(device.did),
+      );
 
       robot.on('state', () => this.snapshotSoon());
 
@@ -240,18 +248,17 @@ export class Account {
   private snapshotSoon(): void {
     clearTimeout(this.snapshotTimer);
     this.snapshotTimer = setTimeout(() => {
-      const devices: DeviceSnapshot[] = this.robots.map(
-        ({ device, state }) => ({
-          did: device.did,
-          name: device.name,
-          model: device.model,
-          uuid: robotUuid(device.did),
-          online: state.online,
-          battery: state.battery,
-          activity: state.activity,
-          rooms: state.rooms.length,
-        }),
-      );
+      const devices: DeviceSnapshot[] = this.robots.map((robot) => ({
+        did: robot.device.did,
+        name: robot.device.name,
+        model: robot.device.model,
+        uuid: robotUuid(robot.device.did),
+        online: robot.state.online,
+        battery: robot.state.battery,
+        activity: robot.state.activity,
+        rooms: robot.state.rooms.length,
+        profile: robot.profile,
+      }));
 
       this.store
         .update(this.credentials.email, { devices })

@@ -2,6 +2,7 @@ import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { AccountSession, RiskCheck } from '../ecovacs/auth.js';
+import type { RobotProfile } from '../robot/robot.js';
 
 /** A robot as the settings UI lists it */
 export interface DeviceSnapshot {
@@ -14,6 +15,7 @@ export interface DeviceSnapshot {
   battery?: number;
   activity?: string;
   rooms: number;
+  profile?: RobotProfile;
 }
 
 export interface StoredAccount {
