@@ -2,7 +2,9 @@ import { EventEmitter } from 'node:events';
 
 import type { DeviceInfo, RobotReply } from '../ecovacs/cloud.js';
 import type { Json } from '../ecovacs/http.js';
+import type { Log } from '../log.js';
 import { UNSUPPORTED } from '../ecovacs/cloud.js';
+import { changes } from '../log.js';
 
 import type { CleanTask, Furniture, Room, RobotState } from './state.js';
 import {
@@ -20,12 +22,6 @@ export interface Commands {
     name: string,
     data?: unknown,
   ): Promise<RobotReply>;
-}
-
-export interface Log {
-  info(message: string): void;
-  warn(message: string): void;
-  debug(message: string): void;
 }
 
 /** The robot answered a command with an error code */
@@ -457,7 +453,6 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
 
   /** Send a command; throws if the robot answers with an error */
   private async send(command: string, data: Json): Promise<Json> {
-    this.log.debug(`${command} ${JSON.stringify(data)}`);
     const reply = await this.cloud.command(this.device, command, data);
 
     if (reply.code !== 0) {
@@ -526,6 +521,7 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
       }
     }
 
+    this.log.debug(`${command}: ${changes(this.state, next)}`);
     this.state = next;
     this.pollWhileCleaning();
     this.emit('state', next);

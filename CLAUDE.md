@@ -90,6 +90,12 @@ The layers depend downward only:
       `answersCommands(version)` tells whether Homebridge passes a handler's answer on.
     - `hap.ts`: `HapRobot` adds a Clean switch, a Go Charge switch and a battery. Its accessory UUID
       is `uuid.generate(did)`, as before the rewrite.
+
+- **`src/log.ts`**: the `Log` interface every layer logs through, `detailed()` (debug lines at info,
+  for the `debug` setting), and `brief` / `changes` for short log lines. Debug lines cover each
+  cloud call and reply (in `Account.command`), push, state change, Matter command and pushed cluster
+  value.
+
 5. **`src/platform.ts`**: reads config, builds the `Account`, and filters robots hidden with
    `devices[].ignoreDevice`. If `api.matter` exists it waits up to 20 s for each robot's `ready`,
    registers them all as Matter accessories, and unregisters cached HAP ones. Otherwise it goes the

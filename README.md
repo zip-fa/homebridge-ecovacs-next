@@ -102,6 +102,9 @@ Yeedi account. `devices` hides robots by their ID.
   rooms still to do. Furniture cleaning is only on the newer ones.
 - **The end time is an estimate** from how far the clean is and how long that took. It shows once
   the clean is about 5% done, on robots that report progress.
+- **To find a problem**, turn on **Detailed logging** in the plugin's settings: every cloud call,
+  robot push and Matter command goes to the log. For Matter pairing problems, also turn on **Debug
+  Mode** in the plugin's child bridge settings, which shows Homebridge's Matter traffic.
 - **The plugin uses the Ecovacs cloud**, like the app does, so it needs the internet. The sign-in is
   kept in Homebridge's storage, readable only by the Homebridge user.
 

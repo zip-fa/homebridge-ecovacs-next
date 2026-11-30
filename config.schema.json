@@ -53,6 +53,11 @@
             }
           }
         }
+      },
+      "debug": {
+        "title": "Detailed logging",
+        "description": "Log every cloud call, robot push, state change and Matter command, to find a problem. For Matter pairing details too, also turn on Debug Mode in this plugin's child bridge settings.",
+        "type": "boolean"
       }
     }
   }

@@ -5,7 +5,8 @@ import type {
   Service,
 } from 'homebridge';
 
-import type { Log, Robot } from '../robot/robot.js';
+import type { Log } from '../log.js';
+import type { Robot } from '../robot/robot.js';
 import type { RobotState } from '../robot/state.js';
 
 import { answerWithin } from './answer.js';
@@ -100,6 +101,8 @@ export class HapRobot {
     what: string,
     command: () => Promise<void> | undefined,
   ): Promise<void> {
+    this.log.debug(`HomeKit: ${what}`);
+
     try {
       await answerWithin(command, (err) => {
         this.log.warn(`Could not ${what}: ${err.message}`);

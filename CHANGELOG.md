@@ -2,6 +2,19 @@
 
 All notable changes to `homebridge-ecovacs-next` (and, before the fork, `@homebridge-plugins/homebridge-ecovacs`) will be documented in this file.
 
+## v9.0.1 (2026-11-30)
+
+### Fixed
+
+- fix(matter): furniture areas were refused by Homebridge (`positionTag is not a property of
+  LandmarkInfo`), which also held back that robot's other updates
+
+### Added
+
+- feat: a **Detailed logging** setting that logs every cloud call with its reply and time, each
+  robot push, state change and Matter command, and each value sent to Matter, without putting all
+  of Homebridge in debug mode
+
 ## v9.0.0 (2026-11-30)
 
 A ground-up rewrite. Pair each robot in Home again after updating.

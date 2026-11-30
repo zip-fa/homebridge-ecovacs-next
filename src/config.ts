@@ -18,4 +18,6 @@ export interface EcovacsConfig extends PlatformConfig {
   /** The code Ecovacs emailed, to finish a held sign-in */
   verificationCode?: string;
   devices?: DeviceConfig[];
+  /** Log the plugin's detail (cloud calls, pushes, Matter commands) at info */
+  debug?: boolean;
 }

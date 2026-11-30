@@ -4,12 +4,13 @@ import type {
   PortalSession,
 } from '../ecovacs/auth.js';
 import type { DeviceInfo, RobotReply } from '../ecovacs/cloud.js';
-import type { Log } from '../robot/robot.js';
+import type { Log } from '../log.js';
 import { Region } from '../ecovacs/brand.js';
 import { EcovacsCloud } from '../ecovacs/cloud.js';
 import { SessionRejected } from '../ecovacs/errors.js';
 import { uuidFrom } from '../ecovacs/installation.js';
 import { MqttClient } from '../ecovacs/mqtt.js';
+import { brief } from '../log.js';
 import { Robot } from '../robot/robot.js';
 
 import type { DeviceSnapshot, Store } from './store.js';
@@ -119,7 +120,10 @@ export class Account {
       const robot = this.robots.find((r) => r.device.did === did);
 
       try {
-        robot?.onPush(event, JSON.parse(payload.toString()).body?.data);
+        const data: unknown = JSON.parse(payload.toString()).body?.data;
+
+        this.log.debug(`[${robot?.name ?? did}] push ${event} ${brief(data)}`);
+        robot?.onPush(event, data);
       } catch (err) {
         this.log.debug(`Unreadable push ${event}: ${err}`);
       }
@@ -128,6 +132,10 @@ export class Account {
 
     // After a reconnect, catch up on what was missed meanwhile
     mqtt.on('connected', () => {
+      this.log.debug(
+        `MQTT connected to ${this.region.mqttHost}, for ${devices.length} robot(s)`,
+      );
+
       if (reconnect) {
         this.refreshAll();
       }
@@ -155,17 +163,36 @@ export class Account {
     data?: unknown,
   ): Promise<RobotReply> {
     const cloud = this.cloud as EcovacsCloud;
+    const started = Date.now();
+    const call = async () => {
+      try {
+        return await cloud.command(device, name, data);
+      } catch (err) {
+        if (!(err instanceof SessionRejected)) {
+          throw err;
+        }
+
+        this.log.debug(`${name}: session refused, renewing it`);
+        await this.renew();
+
+        return cloud.command(device, name, data);
+      }
+    };
+    const took = () => `${Date.now() - started} ms`;
 
     try {
-      return await cloud.command(device, name, data);
+      const reply = await call();
+
+      this.log.debug(
+        `[${device.name}] ${name} ${brief(data ?? {})} → ${reply.code}${reply.msg ? ` ${reply.msg}` : ''} ${brief(reply.data)} (${took()})`,
+      );
+
+      return reply;
     } catch (err) {
-      if (!(err instanceof SessionRejected)) {
-        throw err;
-      }
-
-      await this.renew();
-
-      return cloud.command(device, name, data);
+      this.log.debug(
+        `[${device.name}] ${name} ${brief(data ?? {})} → ${String(err)} (${took()})`,
+      );
+      throw err;
     }
   }
 

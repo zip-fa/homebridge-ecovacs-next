@@ -1,8 +1,10 @@
 import type { API, MatterAccessory } from 'homebridge';
 
-import type { Log, Robot } from '../robot/robot.js';
+import type { Log } from '../log.js';
+import type { Robot } from '../robot/robot.js';
 import type { Furniture, Room, RobotState } from '../robot/state.js';
 import { robotUuid } from '../account/account.js';
+import { brief } from '../log.js';
 import { isUnfinished, SUCTION } from '../robot/robot.js';
 
 import { answersCommands, answerWithin } from './answer.js';
@@ -34,6 +36,7 @@ import {
 } from './matter-model.js';
 
 type Clusters = Record<string, Record<string, unknown>>;
+type Handler = (...args: unknown[]) => unknown;
 
 /**
  * A robot as a Matter Robotic Vacuum Cleaner (Matter 1.4, 12.1):
@@ -129,7 +132,7 @@ export class MatterRobot {
           batPresent: true,
         },
       },
-      handlers: {
+      handlers: this.logged({
         rvcRunMode: {
           changeToMode: ({ newMode }) =>
             this.refuseOr(
@@ -179,8 +182,33 @@ export class MatterRobot {
               ? this.run('locate', () => this.robot.locate())
               : undefined,
         },
-      },
+      }),
     };
+  }
+
+  /** Each command a controller sends, as it comes in, for the debug log */
+  private logged<T extends object>(handlers: T): T {
+    const wrap =
+      (cluster: string, name: string, handler: Handler) =>
+      (...args: unknown[]) => {
+        this.log.debug(`Matter ${cluster}.${name} ${brief(args[0] ?? {})}`);
+
+        return handler(...args);
+      };
+
+    return Object.fromEntries(
+      Object.entries(handlers as Record<string, Record<string, Handler>>).map(
+        ([cluster, commands]) => [
+          cluster,
+          Object.fromEntries(
+            Object.entries(commands).map(([name, handler]) => [
+              name,
+              wrap(cluster, name, handler),
+            ]),
+          ),
+        ],
+      ),
+    ) as T;
   }
 
   /**
@@ -404,6 +432,8 @@ export class MatterRobot {
       return command();
     }
 
+    this.log.debug(`Refused: ${reason(refusal)} ${brief(refusal)}`);
+
     if (this.answers) {
       return refusal;
     }
@@ -471,11 +501,12 @@ export class MatterRobot {
 
       if (this.sent.get(cluster) !== json) {
         this.sent.set(cluster, json);
+        this.log.debug(`Matter ${cluster} ← ${brief(attributes)}`);
         this.matter
           .updateAccessoryState(this.uuid, cluster, attributes)
           .catch((err) => {
             this.sent.delete(cluster);
-            this.log.debug(`Matter ${cluster} update failed: ${err.message}`);
+            this.log.warn(`Matter ${cluster} update failed: ${err.message}`);
           });
       }
     }

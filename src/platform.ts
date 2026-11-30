@@ -15,6 +15,7 @@ import { MatterRobot } from './accessories/matter.js';
 import { Account } from './account/account.js';
 import { CodeNeeded } from './account/sign-in.js';
 import { Store } from './account/store.js';
+import { detailed } from './log.js';
 import { PLATFORM_NAME, PLUGIN_NAME, STORE_DIR } from './settings.js';
 
 /** Try again this long after the cloud could not be reached */
@@ -32,12 +33,17 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
   private account?: Account;
   private retryTimer?: NodeJS.Timeout;
   private shuttingDown = false;
+  private readonly log: Logging;
 
   constructor(
-    private readonly log: Logging,
+    log: Logging,
     private readonly config: EcovacsConfig,
     private readonly api: API,
   ) {
+    this.log = config.debug ? detailed(log) : log;
+    this.log.debug(
+      `Homebridge ${api.serverVersion}, Node ${process.version}, ${api.matter ? 'Matter' : 'HomeKit (no Matter)'}`,
+    );
     api.on('didFinishLaunching', () => void this.start());
     api.on('shutdown', () => {
       this.shuttingDown = true;
@@ -135,7 +141,11 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
         Promise.race([
           robot.ready,
           new Promise((resolve) => setTimeout(resolve, READY_WAIT_MS)),
-        ]),
+        ]).then(() =>
+          this.log.debug(
+            `[${robot.name}] ${robot.state.online ? 'ready' : 'no state yet'}: ${robot.state.rooms.length} room(s), ${robot.state.maps.length} map(s)`,
+          ),
+        ),
       ),
     );
 
@@ -155,11 +165,15 @@ export class EcovacsPlatform implements DynamicPlatformPlugin {
       );
     }
 
+    this.log.debug(
+      `Registering ${accessories.length} Matter robot(s); ${gone.length} removed`,
+    );
     await matter.registerPlatformAccessories(
       PLUGIN_NAME,
       PLATFORM_NAME,
       accessories.map((a) => a.accessory()),
     );
+    this.log.debug('Matter robots registered');
     accessories.forEach((a) => a.markRegistered());
   }
 
