@@ -330,6 +330,14 @@ export function operationalState(state: RobotState): number {
     return OPERATIONAL.error;
   }
 
+  // A mid-clean wash comes first: the robot reports the clean as paused
+  // while its station washes the mop, though nobody paused it. Drying is
+  // not Cleaning Mop: it takes hours, and Home offers no Start while a robot
+  // cleans its mop, though the robot would start (as from the app)
+  if (state.station === 'washing') {
+    return OPERATIONAL.cleaningMop;
+  }
+
   switch (state.activity) {
     case 'returning':
       return OPERATIONAL.seekingCharger;
@@ -342,12 +350,6 @@ export function operationalState(state: RobotState): number {
 
   if (state.station === 'emptying') {
     return OPERATIONAL.emptyingDustBin;
-  }
-
-  // Drying is left out: it takes hours, and Home offers no Start while a
-  // robot cleans its mop, though the robot would start (as from the app)
-  if (state.station === 'washing') {
-    return OPERATIONAL.cleaningMop;
   }
 
   if (state.charging) {

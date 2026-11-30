@@ -2,6 +2,13 @@
 
 All notable changes to `homebridge-ecovacs-next` (and, before the fork, `@homebridge-plugins/homebridge-ecovacs`) will be documented in this file.
 
+## v9.0.3 (2026-11-30)
+
+### Fixed
+
+- fix(matter): a robot whose station washes the mop mid-clean showed as Paused, because the robot
+  reports the clean as paused while it washes. It now shows as cleaning the mop
+
 ## v9.0.2 (2026-11-30)
 
 ### Fixed
