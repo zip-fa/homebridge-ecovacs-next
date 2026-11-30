@@ -1,6 +1,6 @@
 # Change Log
 
-All notable changes to `@homebridge-plugins/homebridge-ecovacs` will be documented in this file.
+All notable changes to `homebridge-ecovacs-next` (and, before the fork, `@homebridge-plugins/homebridge-ecovacs`) will be documented in this file.
 
 ## v8.4.1 (2026-11-22)
 

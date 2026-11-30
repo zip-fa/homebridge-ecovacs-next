@@ -3,18 +3,30 @@
 </p>
 <span align="center">
 
-## homebridge-ecovacs
+## homebridge-ecovacs-next
 
-Homebridge plugin to integrate Ecovacs Deebot or Yeedi devices into HomeKit
+Homebridge plugin to integrate Ecovacs Deebot or Yeedi devices into HomeKit, with full Matter robot vacuum support
 
-[![npm](https://img.shields.io/npm/v/@homebridge-plugins/homebridge-ecovacs/latest?label=latest)](https://www.npmjs.com/package/@homebridge-plugins/homebridge-ecovacs)
-[![npm](https://img.shields.io/npm/v/@homebridge-plugins/homebridge-ecovacs/beta?label=beta)](https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Beta-Version)<br>
-[![verified-by-homebridge](https://img.shields.io/badge/homebridge-verified-blueviolet?color=%23491F59&style=flat)](https://github.com/homebridge/homebridge/wiki/Verified-Plugins)
-[![hoobs-certified](https://img.shields.io/badge/hoobs-certified-yellow)](https://plugins.hoobs.org/plugin/homebridge-ecovacs)<br>
-[![npm](https://img.shields.io/npm/dt/@homebridge-plugins/homebridge-ecovacs)](https://www.npmjs.com/package/@homebridge-plugins/homebridge-ecovacs)
+[![npm](https://img.shields.io/npm/v/homebridge-ecovacs-next/latest?label=latest)](https://www.npmjs.com/package/homebridge-ecovacs-next)
+[![npm](https://img.shields.io/npm/dt/homebridge-ecovacs-next)](https://www.npmjs.com/package/homebridge-ecovacs-next)
 [![Discord](https://img.shields.io/discord/432663330281226270?color=728ED5&logo=discord&label=hb-discord)](https://discord.com/channels/432663330281226270/742733745743855627)
 
 </span>
+
+### About this fork
+
+`homebridge-ecovacs-next` is a fork of [`@homebridge-plugins/homebridge-ecovacs`](https://github.com/homebridge-plugins/homebridge-ecovacs)
+that fills in the Matter robot vacuum features the original leaves out (mop / vacuum-and-mop clean modes, Matter error states,
+station states, current room and progress, identify). It keeps the `Deebot` platform name, so an existing config works unchanged.
+
+Install it in place of the original - both register the `Deebot` platform, so only one can be installed at a time:
+
+```sh
+npm uninstall -g @homebridge-plugins/homebridge-ecovacs   # or remove it in the Homebridge UI
+npm install -g homebridge-ecovacs-next
+```
+
+Changing plugin package means Homebridge treats the robots as new accessories, so pair them again in the Home app.
 
 ### Plugin Information
 

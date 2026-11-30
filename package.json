@@ -1,14 +1,20 @@
 {
-  "name": "@homebridge-plugins/homebridge-ecovacs",
-  "displayName": "Homebridge Ecovacs",
+  "name": "homebridge-ecovacs-next",
+  "displayName": "Homebridge Ecovacs Next",
   "alias": "Deebot",
   "type": "module",
   "version": "8.4.1",
-  "description": "Homebridge plugin to integrate Ecovacs Deebot/Yeedi devices into HomeKit.",
+  "description": "Homebridge plugin to integrate Ecovacs Deebot/Yeedi devices into HomeKit, with full Matter robot vacuum support (fork of @homebridge-plugins/homebridge-ecovacs).",
   "author": {
     "name": "bwp91",
     "email": "bwp91@icloud.com"
   },
+  "contributors": [
+    {
+      "name": "zip-fa",
+      "url": "https://github.com/zip-fa"
+    }
+  ],
   "license": "MIT",
   "funding": [
     {
@@ -28,13 +34,13 @@
       "url": "https://www.paypal.me/BenPotter"
     }
   ],
-  "homepage": "https://github.com/homebridge-plugins/homebridge-ecovacs",
+  "homepage": "https://github.com/zip-fa/homebridge-ecovacs-next",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/homebridge-plugins/homebridge-ecovacs.git"
+    "url": "git+https://github.com/zip-fa/homebridge-ecovacs-next.git"
   },
   "bugs": {
-    "url": "https://github.com/homebridge-plugins/homebridge-ecovacs/issues"
+    "url": "https://github.com/zip-fa/homebridge-ecovacs-next/issues"
   },
   "keywords": [
     "homebridge",
@@ -117,5 +123,8 @@
   "allowScripts": {
     "canvas": true,
     "fsevents": true
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
