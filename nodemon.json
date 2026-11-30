@@ -1,7 +1,5 @@
 {
-  "watch": [
-    "src"
-  ],
+  "watch": ["src"],
   "ext": "ts",
   "ignore": [],
   "exec": "tsc && cp -r ./src/homebridge-ui ./dist/ && homebridge run -U ./test/hbConfig -D",

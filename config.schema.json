@@ -128,21 +128,15 @@
               "oneOf": [
                 {
                   "title": "Presetting",
-                  "enum": [
-                    "presetting"
-                  ]
+                  "enum": ["presetting"]
                 },
                 {
                   "title": "Yes",
-                  "enum": [
-                    "yes"
-                  ]
+                  "enum": ["yes"]
                 },
                 {
                   "title": "No",
-                  "enum": [
-                    "no"
-                  ]
+                  "enum": ["no"]
                 }
               ],
               "condition": {
@@ -162,15 +156,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -206,15 +196,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -250,15 +236,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -294,15 +276,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -338,15 +316,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -382,15 +356,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -426,15 +396,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -470,15 +436,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -514,15 +476,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -558,15 +516,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -602,15 +556,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -646,15 +596,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -690,15 +636,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -734,15 +676,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -778,15 +716,11 @@
               "oneOf": [
                 {
                   "title": "Spot Area",
-                  "enum": [
-                    "spotArea"
-                  ]
+                  "enum": ["spotArea"]
                 },
                 {
                   "title": "Custom Area",
-                  "enum": [
-                    "customArea"
-                  ]
+                  "enum": ["customArea"]
                 }
               ]
             },
@@ -825,12 +759,7 @@
     {
       "type": "fieldset",
       "title": "Required Settings",
-      "items": [
-        "useYeedi",
-        "countryCode",
-        "username",
-        "password"
-      ]
+      "items": ["useYeedi", "countryCode", "username", "password"]
     },
     {
       "type": "fieldset",

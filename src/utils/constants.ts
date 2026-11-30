@@ -107,4 +107,4 @@ export default {
     3: 'max',
     4: 'max',
   },
-}
+};

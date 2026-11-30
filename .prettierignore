@@ -1,0 +1,10 @@
+# Build & cache
+/dist
+/coverage
+
+# Dependencies
+node_modules
+package-lock.json
+
+# Written by the release workflow
+CHANGELOG.md

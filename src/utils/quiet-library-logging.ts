@@ -1,7 +1,7 @@
-import { createRequire } from 'node:module'
-import process from 'node:process'
+import { createRequire } from 'node:module';
+import process from 'node:process';
 
-const require = createRequire(import.meta.url)
+const require = createRequire(import.meta.url);
 
 /**
  * The `ecovacs-deebot` library prints every MQTT event it receives straight to
@@ -33,12 +33,12 @@ const require = createRequire(import.meta.url)
  * relying on it.
  */
 export function isLibraryLoggingEnabled(nodeEnv: string | undefined): boolean {
-  return nodeEnv === 'development' || nodeEnv === 'dev'
+  return nodeEnv === 'development' || nodeEnv === 'dev';
 }
 
 interface EcovacsTools {
-  logEvent?: (event: string, value: unknown) => void
-  __eventLogGated?: boolean
+  logEvent?: (event: string, value: unknown) => void;
+  __eventLogGated?: boolean;
 }
 
 /**
@@ -50,25 +50,27 @@ interface EcovacsTools {
  */
 export function applyEventLogGate(tools: EcovacsTools): boolean {
   if (typeof tools.logEvent !== 'function') {
-    return false
+    return false;
   }
 
   // Applying twice would nest the wrappers - harmless, but pointless, and it
   // would make the behaviour harder to reason about if this is ever called
   // from more than one place.
   if (tools.__eventLogGated) {
-    return true
+    return true;
   }
 
-  const original = tools.logEvent
+  const original = tools.logEvent;
+
   tools.logEvent = (event: string, value: unknown) => {
     if (isLibraryLoggingEnabled(process.env.NODE_ENV)) {
-      original(event, value)
+      original(event, value);
     }
-  }
-  tools.__eventLogGated = true
+  };
 
-  return true
+  tools.__eventLogGated = true;
+
+  return true;
 }
 
 /**
@@ -79,8 +81,8 @@ export function applyEventLogGate(tools: EcovacsTools): boolean {
  */
 export function quietEcovacsEventLogging(): boolean {
   try {
-    return applyEventLogGate(require('ecovacs-deebot/library/tools.js'))
+    return applyEventLogGate(require('ecovacs-deebot/library/tools.js'));
   } catch {
-    return false
+    return false;
   }
 }

@@ -23,28 +23,34 @@
  *   rvcOperationalState.goHome → run('Charge')
  */
 
-import type { API, Logger, MatterRequests } from 'homebridge'
+import process from 'node:process';
 
-import process from 'node:process'
+import type { API, Logger, MatterRequests } from 'homebridge';
 
-import platformLang from '../utils/lang-en.js'
-import { canReadRoomList, decodeMapSetV2Rooms, freeCleanValue, workStateCleanReport } from '../utils/work-state-robots.js'
-import { BaseMatterAccessory } from './BaseMatterAccessory.js'
+import platformLang from '../utils/lang-en.js';
+import {
+  canReadRoomList,
+  decodeMapSetV2Rooms,
+  freeCleanValue,
+  workStateCleanReport,
+} from '../utils/work-state-robots.js';
+
+import { BaseMatterAccessory } from './BaseMatterAccessory.js';
 
 // Ecovacs spot area IDs are per map. Each map gets a block of this many Matter
 // area IDs (map 1: 0-999, map 2: 1000-1999, ...)
-const AREA_ID_MAP_STRIDE = 1000
+const AREA_ID_MAP_STRIDE = 1000;
 
 // How long selectAreas waits for the robot to say which map it is on
-const REFRESH_MAP_TIMEOUT_MS = 4000
+const REFRESH_MAP_TIMEOUT_MS = 4000;
 
 // Matter mode tags: Auto, Quiet and Max are common tags, DeepClean and Vacuum
 // are the robot vacuum clean mode tags
-const AUTO = 0
-const QUIET = 2
-const MAX = 7
-const DEEP_CLEAN = 16384
-const VACUUM = 16385
+const AUTO = 0;
+const QUIET = 2;
+const MAX = 7;
+const DEEP_CLEAN = 16384;
+const VACUUM = 16385;
 
 /**
  * The suction levels to offer. Newer robots have four - silent, normal, high
@@ -62,60 +68,43 @@ function cleanModesFor(isV2: boolean) {
       {
         label: 'Vacuum',
         mode: 0,
-        modeTags: [
-          { value: VACUUM },
-        ],
+        modeTags: [{ value: VACUUM }],
       },
       {
         label: 'Max Clean',
         mode: 3,
-        modeTags: [
-          { value: MAX },
-          { value: VACUUM },
-        ],
+        modeTags: [{ value: MAX }, { value: VACUUM }],
       },
-    ]
+    ];
   }
+
   return [
     {
       label: 'Quiet',
       mode: 1,
-      modeTags: [
-        { value: QUIET },
-        { value: VACUUM },
-      ],
+      modeTags: [{ value: QUIET }, { value: VACUUM }],
     },
     {
       label: 'Standard',
       mode: 0,
-      modeTags: [
-        { value: AUTO },
-        { value: VACUUM },
-      ],
+      modeTags: [{ value: AUTO }, { value: VACUUM }],
     },
     {
       label: 'Max',
       mode: 3,
-      modeTags: [
-        { value: MAX },
-        { value: VACUUM },
-      ],
+      modeTags: [{ value: MAX }, { value: VACUUM }],
     },
     {
       label: 'Max+',
       mode: 4,
-      modeTags: [
-        { value: MAX },
-        { value: DEEP_CLEAN },
-        { value: VACUUM },
-      ],
+      modeTags: [{ value: MAX }, { value: DEEP_CLEAN }, { value: VACUUM }],
     },
-  ]
+  ];
 }
 
 // CleanSpeed (1 silent, 2 normal, 3 high, 4 very high) to and from the modes above
-const SPEED_TO_MODE: Record<number, number> = { 1: 1, 2: 0, 3: 3, 4: 4 }
-const MODE_TO_SPEED: Record<number, number> = { 0: 2, 1: 1, 3: 3, 4: 4 }
+const SPEED_TO_MODE: Record<number, number> = { 1: 1, 2: 0, 3: 3, 4: 4 };
+const MODE_TO_SPEED: Record<number, number> = { 0: 2, 1: 1, 3: 3, 4: 4 };
 
 /** Ecovacs clean-state values that indicate the vacuum is actively cleaning. */
 const CLEANING_STATES = new Set([
@@ -128,29 +117,29 @@ const CLEANING_STATES = new Set([
   'spotareav2',
   'customareav2',
   'mapping',
-])
+]);
 
 export interface EcovacsDeviceInfo {
   /** Unique device ID (used for UUID generation and serial number). */
-  did: string
+  did: string;
   /** Device display name / nickname. */
-  nick: string
+  nick: string;
   /** Device manufacturer string. */
-  company: string
+  company: string;
   /** Device model string. */
-  model: string
+  model: string;
   /** Optional firmware version string. */
-  fwVersion?: string
+  fwVersion?: string;
   /** Whether the device uses V2 commands (950-type). */
-  isV2?: boolean
+  isV2?: boolean;
   /**
    * The library does not list this model: ask it for getWorkState once it is
    * ready, and if it answers, talk to it the newer way (see
    * utils/work-state-robots.ts)
    */
-  probeWorkState?: boolean
+  probeWorkState?: boolean;
   /** Called once the robot has answered getWorkState */
-  onWorkStateEnabled?: () => void
+  onWorkStateEnabled?: () => void;
 }
 
 /**
@@ -160,83 +149,90 @@ export interface EcovacsDeviceInfo {
  * once the vacbot `control` object is ready (after `control.connect()`).
  */
 export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
-  private control: any = null
+  private control: any = null;
 
-  private readonly isV2?: boolean
+  private readonly isV2?: boolean;
 
   /**
    * Whether the robot reports its state through getWorkState (newer robots
    * the library does not list): 'pending' until it has answered the probe
    */
-  private workStateMode: 'off' | 'pending' | 'on' = 'off'
+  private workStateMode: 'off' | 'pending' | 'on' = 'off';
 
-  private readonly onWorkStateEnabled?: () => void
+  private readonly onWorkStateEnabled?: () => void;
 
   /** A map list that arrived while the probe was pending */
-  private mapsAwaitingProbe: any = null
+  private mapsAwaitingProbe: any = null;
 
   /** Tracked so we can guard handler state checks. */
-  private currentOperationalState = 66 // start docked
+  private currentOperationalState = 66; // start docked
 
   // The last ChargeState and battery level seen, which together decide the
   // battery's charge state - the part of the battery the Home app reads to
   // show it charging. Nothing set it before, so it stayed Unknown for good
-  private lastChargeState?: 'returning' | 'charging' | 'idle'
-  private lastBatteryPercent?: number
+  private lastChargeState?: 'returning' | 'charging' | 'idle';
+  private lastBatteryPercent?: number;
 
   // The last CleanReport seen. ChargeState says 'idle' both on the dock and
   // while cleaning, so it cannot set the state alone - letting it do so made
   // a cleaning robot flick to Docked on every poll (#322)
-  private lastCleanReport?: string
+  private lastCleanReport?: string;
 
   // What was last sent, so a poll that changes nothing sends nothing. These
   // start empty so the first reading is always sent, whatever was cached
-  private sentOperationalState?: number
-  private sentRunMode?: number
-  private sentBatChargeState?: number
+  private sentOperationalState?: number;
+  private sentRunMode?: number;
+  private sentBatChargeState?: number;
 
   /** Accumulated map data: mapId → mapName */
-  private readonly mapsById = new Map<number, string>()
+  private readonly mapsById = new Map<number, string>();
   /** Raw Ecovacs areas, keyed by `${mapId}:${ecovacsAreaId}` (area IDs are only unique per map) */
-  private readonly ecovacsAreas = new Map<string, { mapId: number, ecovacsAreaId: number, name: string }>()
+  private readonly ecovacsAreas = new Map<
+    string,
+    { mapId: number; ecovacsAreaId: number; name: string }
+  >();
   /** Areas as exposed to Matter: matterAreaId → Ecovacs map/area. Rebuilt on every flush */
-  private areasById = new Map<number, { mapId: number, ecovacsAreaId: number, name: string }>()
+  private areasById = new Map<
+    number,
+    { mapId: number; ecovacsAreaId: number; name: string }
+  >();
   /** The map the robot is currently localised on, if known */
-  private currentMapId?: number
+  private currentMapId?: number;
   /**
    * Which block of area IDs each map has (map ID → slot), read back once from
    * the area list Matter saved, so a map keeps its block when another map is
    * added or removed. A slot stays taken until a restart once given out
    */
-  private mapSlotsLoaded?: Promise<Map<number, number>>
+  private mapSlotsLoaded?: Promise<Map<number, number>>;
   /** The last map/area list sent, so re-reading unchanged maps sends nothing */
-  private sentServiceAreas = ''
+  private sentServiceAreas = '';
   /** One-time note flag for the optional canvas module being unbuilt */
-  private canvasNoteShown = false
+  private canvasNoteShown = false;
 
   // The last device error reported, so a robot that is simply switched off does
   // not warn on every command the plugin sends. The HAP path already does this
-  private lastReportedError = ''
+  private lastReportedError = '';
 
   constructor(api: API, log: Logger, device: EcovacsDeviceInfo) {
-    const serialNumber = device.did
-    const isV2 = device.isV2 ?? false
-    const manufacturer = device.company || 'Ecovacs'
-    const rawModel = device.model || 'Deebot'
+    const serialNumber = device.did;
+    const isV2 = device.isV2 ?? false;
+    const manufacturer = device.company || 'Ecovacs';
+    const rawModel = device.model || 'Deebot';
 
     if (!api.matter) {
-      return
+      return;
     }
 
     // Matter spec: productLabel (defaults to productName/model) must not include vendorName
-    const escapedMfr = manufacturer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const model = rawModel.replace(new RegExp(escapedMfr, 'i'), '').trim() || rawModel
+    const escapedMfr = manufacturer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const model =
+      rawModel.replace(new RegExp(escapedMfr, 'i'), '').trim() || rawModel;
 
     // Matter caps serial numbers at 32 characters and UUID-style DIDs are 36,
     // so drop the dashes (leaving exactly 32 hex characters) rather than let
     // the core truncate with a warning on every load. The accessory UUID
     // still derives from the full DID so existing pairings are unaffected.
-    const matterSerial = serialNumber.replace(/-/g, '').substring(0, 32)
+    const matterSerial = serialNumber.replace(/-/g, '').substring(0, 32);
 
     super(api, log, {
       UUID: api.matter.uuid.generate(`ecovacs-${serialNumber}`),
@@ -256,23 +252,17 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
             {
               label: 'Idle',
               mode: 0,
-              modeTags: [
-                { value: 16384 },
-              ],
+              modeTags: [{ value: 16384 }],
             },
             {
               label: 'Cleaning',
               mode: 1,
-              modeTags: [
-                { value: 16385 },
-              ],
+              modeTags: [{ value: 16385 }],
             },
             {
               label: 'Mapping',
               mode: 2,
-              modeTags: [
-                { value: 16386 },
-              ],
+              modeTags: [{ value: 16386 }],
             },
           ],
           currentMode: 0,
@@ -341,14 +331,18 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
             this.handleSkipArea(request),
         },
       },
-    })
+    });
 
-    this.isV2 = isV2
+    this.isV2 = isV2;
+
     if (device.probeWorkState) {
-      this.workStateMode = 'pending'
+      this.workStateMode = 'pending';
     }
-    this.onWorkStateEnabled = device.onWorkStateEnabled
-    this.logInfo('Matter accessory initialized (waiting for device connection).')
+
+    this.onWorkStateEnabled = device.onWorkStateEnabled;
+    this.logInfo(
+      'Matter accessory initialized (waiting for device connection).',
+    );
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -359,135 +353,189 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
    * Attach to the live vacbot control object and start listening for events.
    * Call this after `loadedDevice.connect()` in the platform's initialiseDevice.
    */
-  public connectControl(control: any): void {
-    this.control = control
+  connectControl(control: any): void {
+    this.control = control;
 
     // ── Device ready: fetch initial state ────────────────────────────
     control.on('ready', (event: boolean) => {
       if (!event) {
-        return
+        return;
       }
-      this.logDebug('Device ready — requesting initial state.')
-      control.run('GetBatteryState')
-      control.run('GetChargeState')
-      if (this.workStateMode === 'off') {
-        control.run(this.isV2 ? 'GetCleanState_V2' : 'GetCleanState')
-      } else {
-        this.probeWorkState()
-      }
-      control.run('GetCleanSpeed')
-      control.run('GetMaps')
-    })
 
-    control.on('CleanReport', (newVal: string) => void this.onCleanReport(newVal))
-    control.on('ChargeState', (newVal: string) => void this.onChargeState(newVal))
-    control.on('BatteryInfo', (newVal: number) => void this.onBatteryInfo(newVal))
-    control.on('CleanSpeed', (newVal: number) => void this.onCleanSpeed(newVal))
+      this.logDebug('Device ready — requesting initial state.');
+      control.run('GetBatteryState');
+      control.run('GetChargeState');
+
+      if (this.workStateMode === 'off') {
+        control.run(this.isV2 ? 'GetCleanState_V2' : 'GetCleanState');
+      } else {
+        this.probeWorkState();
+      }
+
+      control.run('GetCleanSpeed');
+      control.run('GetMaps');
+    });
+
+    control.on(
+      'CleanReport',
+      (newVal: string) => void this.onCleanReport(newVal),
+    );
+    control.on(
+      'ChargeState',
+      (newVal: string) => void this.onChargeState(newVal),
+    );
+    control.on(
+      'BatteryInfo',
+      (newVal: number) => void this.onBatteryInfo(newVal),
+    );
+    control.on(
+      'CleanSpeed',
+      (newVal: number) => void this.onCleanSpeed(newVal),
+    );
 
     // ── Error / offline detection ──────────────────────────────────
     control.on('Error', (err: string) => {
       if (err === 'NoError: Robot is operational') {
-        return
+        return;
       }
+
       // The optional canvas module only draws map images, which HomeKit
       // never sees - it is commonly unbuilt on user systems (npm 12 blocks
       // its build script), so note it once quietly rather than warn per
       // map event
       if (String(err).includes('canvas.node')) {
         if (!this.canvasNoteShown) {
-          this.canvasNoteShown = true
-          this.logDebug(platformLang.canvasMissing)
+          this.canvasNoteShown = true;
+          this.logDebug(platformLang.canvasMissing);
         }
-        return
+
+        return;
       }
+
       // A status query that went unanswered (a short cloud or Wi-Fi drop-out)
       // says nothing about the robot - the next poll asks again - so do not
       // show the robot as faulty in Home for it
       if (/Request Timeout \(command 'get/i.test(String(err))) {
-        this.logDebug(`No reply in time: ${err}`)
-        return
+        this.logDebug(`No reply in time: ${err}`);
+
+        return;
       }
+
       // Robots that use getWorkState send error events without an error code
       // as they start and stop a run
-      if (this.workStateMode === 'on' && /^(?:unknown errorCode:\s*|Unhandled error\. \(undefined\))$/.test(String(err))) {
-        this.logDebug(`Ignoring an error without a code: ${err}`)
-        return
+      if (
+        this.workStateMode === 'on' &&
+        /^(?:unknown errorCode:\s*|Unhandled error\. \(undefined\))$/.test(
+          String(err),
+        )
+      ) {
+        this.logDebug(`Ignoring an error without a code: ${err}`);
+
+        return;
       }
+
       if (this.lastReportedError !== String(err)) {
-        this.lastReportedError = String(err)
-        this.logWarn(`Device error: ${err}`)
+        this.lastReportedError = String(err);
+        this.logWarn(`Device error: ${err}`);
+
         if (err === 'Recipient unavailable') {
-          this.logWarn('Device appears to be offline.')
+          this.logWarn('Device appears to be offline.');
         }
       }
-      void this.updateOperationalState(3) // Error
-    })
+
+      void this.updateOperationalState(3); // Error
+    });
 
     // ── Service area discovery ──────────────────────────────────────
     control.on('Maps', (data: any) => {
       if (!data?.maps) {
-        return
+        return;
       }
+
       // Which way to ask for the rooms is only known once the probe is answered
       if (this.workStateMode === 'pending') {
-        this.mapsAwaitingProbe = data
-        return
+        this.mapsAwaitingProbe = data;
+
+        return;
       }
-      this.onMaps(data)
-    })
+
+      this.onMaps(data);
+    });
 
     control.on('CurrentMapMID', (mapId: any) => {
-      const id = Number(mapId)
-      this.logDebug(`Robot reports current map ${mapId}`)
+      const id = Number(mapId);
+
+      this.logDebug(`Robot reports current map ${mapId}`);
+
       if (!Number.isNaN(id) && id > 0) {
-        this.currentMapId = id
+        this.currentMapId = id;
       }
-    })
+    });
 
     control.on('MapSpotAreas', (data: any) => {
       // Rooms come from getMapSet_V2 on robots that use getWorkState
       if (this.workStateMode === 'on' || !data?.mapSpotAreas) {
-        return
+        return;
       }
+
       // The reply lists every area on the map, so forget any that were deleted
-      const mapId = Number(data.mapID)
-      const listed = new Set(Object.values(data.mapSpotAreas).map((area: any) => Number(area.mapSpotAreaID)))
-      let removed = false
+      const mapId = Number(data.mapID);
+      const listed = new Set(
+        Object.values(data.mapSpotAreas).map((area: any) =>
+          Number(area.mapSpotAreaID),
+        ),
+      );
+      let removed = false;
+
       for (const [key, area] of this.ecovacsAreas) {
         if (area.mapId === mapId && !listed.has(area.ecovacsAreaId)) {
-          this.ecovacsAreas.delete(key)
-          removed = true
+          this.ecovacsAreas.delete(key);
+          removed = true;
         }
       }
+
       if (removed) {
-        void this.flushServiceAreas()
+        void this.flushServiceAreas();
       }
 
       // Request full info for each area
       Object.values(data.mapSpotAreas).forEach((area: any) => {
-        control.run('GetSpotAreaInfo', data.mapID, area.mapSpotAreaID)
-      })
-    })
+        control.run('GetSpotAreaInfo', data.mapID, area.mapSpotAreaID);
+      });
+    });
 
     control.on('MapSpotAreaInfo', (area: any) => {
       if (!area?.mapSpotAreaID) {
-        return
+        return;
       }
-      const areaId = Number(area.mapSpotAreaID)
-      const mapId = Number(area.mapID)
+
+      const areaId = Number(area.mapSpotAreaID);
+      const mapId = Number(area.mapID);
+
       if (Number.isNaN(areaId) || Number.isNaN(mapId)) {
-        this.logWarn(`Ignoring area with invalid IDs: area=${area.mapSpotAreaID}, map=${area.mapID}`)
-        return
+        this.logWarn(
+          `Ignoring area with invalid IDs: area=${area.mapSpotAreaID}, map=${area.mapID}`,
+        );
+
+        return;
       }
-      const name = (area.mapSpotAreaName || `Area ${area.mapSpotAreaID}`).trim()
-      this.ecovacsAreas.set(`${mapId}:${areaId}`, { mapId, ecovacsAreaId: areaId, name })
-      void this.flushServiceAreas()
-    })
+
+      const name = (
+        area.mapSpotAreaName || `Area ${area.mapSpotAreaID}`
+      ).trim();
+
+      this.ecovacsAreas.set(`${mapId}:${areaId}`, {
+        mapId,
+        ecovacsAreaId: areaId,
+        name,
+      });
+      void this.flushServiceAreas();
+    });
 
     // Trigger map discovery after connecting
-    control.run('GetMaps')
+    control.run('GetMaps');
 
-    this.logInfo('Connected to device control — Matter state updates active.')
+    this.logInfo('Connected to device control — Matter state updates active.');
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -495,23 +543,29 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
   // ──────────────────────────────────────────────────────────────────────────
 
   /** Whether the robot reports its state through getWorkState */
-  public get usesWorkState(): boolean {
-    return this.workStateMode === 'on'
+  get usesWorkState(): boolean {
+    return this.workStateMode === 'on';
   }
 
   /** Send a command the library has no wrapper for, by its name */
-  private sendNamedCommand(name: string, payload: Record<string, unknown> = {}): void {
-    const Generic = this.control?.vacBotCommand?.Generic
+  private sendNamedCommand(
+    name: string,
+    payload: Record<string, unknown> = {},
+  ): void {
+    const Generic = this.control?.vacBotCommand?.Generic;
+
     if (!Generic) {
-      this.logWarn(`Cannot send '${name}' with this library version`)
-      return
+      this.logWarn(`Cannot send '${name}' with this library version`);
+
+      return;
     }
-    this.control.sendCommand(new Generic(name, payload))
+
+    this.control.sendCommand(new Generic(name, payload));
   }
 
   /** Ask for the robot's state; answers come to {@link applyWorkState} */
-  public requestWorkState(): void {
-    this.sendNamedCommand('getWorkState')
+  requestWorkState(): void {
+    this.sendNamedCommand('getWorkState');
   }
 
   /**
@@ -519,46 +573,57 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
    * the newer way; one that refuses it (or does not answer) the usual way
    */
   private probeWorkState(): void {
-    this.requestWorkState()
+    this.requestWorkState();
     setTimeout(() => {
       if (this.workStateMode === 'pending') {
-        this.workStateUnsupported()
+        this.workStateUnsupported();
       }
-    }, 15000)
+    }, 15000);
   }
 
   /** The robot refused getWorkState: carry on the usual way */
-  public workStateUnsupported(): void {
+  workStateUnsupported(): void {
     if (this.workStateMode !== 'pending') {
-      return
+      return;
     }
-    this.workStateMode = 'off'
-    this.control?.run(this.isV2 ? 'GetCleanState_V2' : 'GetCleanState')
-    this.onMapsAwaitingProbe()
+
+    this.workStateMode = 'off';
+    this.control?.run(this.isV2 ? 'GetCleanState_V2' : 'GetCleanState');
+    this.onMapsAwaitingProbe();
   }
 
   private onMapsAwaitingProbe(): void {
-    const maps = this.mapsAwaitingProbe
-    this.mapsAwaitingProbe = null
+    const maps = this.mapsAwaitingProbe;
+
+    this.mapsAwaitingProbe = null;
+
     if (maps) {
-      this.onMaps(maps)
+      this.onMaps(maps);
     }
   }
 
   /** A getWorkState reply */
-  public applyWorkState(data: any): void {
+  applyWorkState(data: any): void {
     if (this.workStateMode === 'pending') {
-      this.workStateMode = 'on'
-      this.logInfo('The robot reports its state through getWorkState, using the newer commands for it.')
+      this.workStateMode = 'on';
+      this.logInfo(
+        'The robot reports its state through getWorkState, using the newer commands for it.',
+      );
+
       if (!canReadRoomList()) {
-        this.logWarn(`The room names of this robot need Node.js 22.15 or newer to read (this is ${process.version}), so no rooms are listed.`)
+        this.logWarn(
+          `The room names of this robot need Node.js 22.15 or newer to read (this is ${process.version}), so no rooms are listed.`,
+        );
       }
-      this.onWorkStateEnabled?.()
-      this.onMapsAwaitingProbe()
+
+      this.onWorkStateEnabled?.();
+      this.onMapsAwaitingProbe();
     }
-    const report = workStateCleanReport(data)
-    this.logDebug(`Work state ${JSON.stringify(data)} → ${report}`)
-    void this.onCleanReport(report)
+
+    const report = workStateCleanReport(data);
+
+    this.logDebug(`Work state ${JSON.stringify(data)} → ${report}`);
+    void this.onCleanReport(report);
   }
 
   /** Ask for a map's rooms with getMapSet_V2; the reply goes to {@link applyMapSetV2} */
@@ -566,69 +631,94 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     this.sendNamedCommand('getMapSet_V2', {
       mid: String(mapId),
       type: 'ar',
-    })
+    });
   }
 
   /** The rooms from a getMapSet_V2 reply */
-  public applyMapSetV2(data: any): void {
+  applyMapSetV2(data: any): void {
     try {
-      const decoded = decodeMapSetV2Rooms(data)
+      const decoded = decodeMapSetV2Rooms(data);
+
       if (!decoded) {
-        return
+        return;
       }
-      const { mapId, rooms } = decoded
-      const listed = new Set(rooms.map(room => room.id))
+
+      const { mapId, rooms } = decoded;
+      const listed = new Set(rooms.map((room) => room.id));
+
       for (const room of rooms) {
-        this.ecovacsAreas.set(`${mapId}:${room.id}`, { mapId, ecovacsAreaId: room.id, name: room.name })
+        this.ecovacsAreas.set(`${mapId}:${room.id}`, {
+          mapId,
+          ecovacsAreaId: room.id,
+          name: room.name,
+        });
       }
+
       for (const [key, area] of this.ecovacsAreas) {
         if (area.mapId === mapId && !listed.has(area.ecovacsAreaId)) {
-          this.ecovacsAreas.delete(key)
+          this.ecovacsAreas.delete(key);
         }
       }
-      this.logDebug(`Rooms on map ${mapId}: ${rooms.map(room => `${room.id}=${room.name}`).join(', ')}`)
-      void this.flushServiceAreas()
+
+      this.logDebug(
+        `Rooms on map ${mapId}: ${rooms.map((room) => `${room.id}=${room.name}`).join(', ')}`,
+      );
+      void this.flushServiceAreas();
     } catch (err) {
-      this.logWarn(`Could not read the room list: ${(err as Error)?.message ?? err}`)
+      this.logWarn(
+        `Could not read the room list: ${(err as Error)?.message ?? err}`,
+      );
     }
   }
 
   /** A map list from the robot: keep the maps, and ask for each map's rooms */
   private onMaps(data: any): void {
     // The reply lists every map, so forget any map that has been deleted
-    const listed = new Set(Object.values(data.maps).map((m: any) => Number(m.mapID)))
+    const listed = new Set(
+      Object.values(data.maps).map((m: any) => Number(m.mapID)),
+    );
+
     for (const mapId of this.mapsById.keys()) {
       if (!listed.has(mapId)) {
-        this.mapsById.delete(mapId)
+        this.mapsById.delete(mapId);
       }
     }
+
     for (const [key, area] of this.ecovacsAreas) {
       if (!listed.has(area.mapId)) {
-        this.ecovacsAreas.delete(key)
+        this.ecovacsAreas.delete(key);
       }
     }
 
     // Register each map and request its spot areas
     Object.values(data.maps).forEach((m: any) => {
-      const mapId = Number(m.mapID)
+      const mapId = Number(m.mapID);
+
       if (Number.isNaN(mapId)) {
-        this.logWarn(`Ignoring map with invalid ID: ${m.mapID}`)
-        return
+        this.logWarn(`Ignoring map with invalid ID: ${m.mapID}`);
+
+        return;
       }
-      this.mapsById.set(mapId, m.mapName || `Map ${m.mapID}`)
+
+      this.mapsById.set(mapId, m.mapName || `Map ${m.mapID}`);
+
       if (m.mapIsCurrentMap === true) {
-        this.currentMapId = mapId
+        this.currentMapId = mapId;
       }
-      this.logDebug(`Map '${m.mapName}' (${mapId}): current=${m.mapIsCurrentMap}, built=${m.mapIsBuilt}, status=${m.mapStatus}`)
+
+      this.logDebug(
+        `Map '${m.mapName}' (${mapId}): current=${m.mapIsCurrentMap}, built=${m.mapIsBuilt}, status=${m.mapStatus}`,
+      );
+
       if (this.workStateMode === 'on') {
-        this.requestMapSetV2(m.mapID)
+        this.requestMapSetV2(m.mapID);
       } else {
-        this.control.run('GetSpotAreas', m.mapID)
+        this.control.run('GetSpotAreas', m.mapID);
       }
-    })
+    });
     // Send the maps now, so a deleted map goes and a new one with no rooms yet
     // still appears
-    void this.flushServiceAreas()
+    void this.flushServiceAreas();
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -637,25 +727,32 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
 
   private async onCleanReport(newVal: string): Promise<void> {
     if (!newVal) {
-      this.logDebug('CleanReport received with empty value, ignoring')
-      return
+      this.logDebug('CleanReport received with empty value, ignoring');
+
+      return;
     }
-    this.lastCleanReport = newVal.toLowerCase().replace(/[^a-z0-9]+/g, '')
-    await this.syncStatus()
+
+    this.lastCleanReport = newVal.toLowerCase().replace(/[^a-z0-9]+/g, '');
+    await this.syncStatus();
   }
 
   private async onChargeState(newVal: string): Promise<void> {
     if (!newVal) {
-      this.logDebug('ChargeState received with empty value, ignoring')
-      return
+      this.logDebug('ChargeState received with empty value, ignoring');
+
+      return;
     }
-    const chargeState = newVal.toLowerCase()
+
+    const chargeState = newVal.toLowerCase();
+
     if (!['returning', 'charging', 'idle'].includes(chargeState)) {
-      this.logDebug(`unrecognised ChargeState: ${newVal}`)
-      return
+      this.logDebug(`unrecognised ChargeState: ${newVal}`);
+
+      return;
     }
-    this.lastChargeState = chargeState as 'returning' | 'charging' | 'idle'
-    await this.syncStatus()
+
+    this.lastChargeState = chargeState as 'returning' | 'charging' | 'idle';
+    await this.syncStatus();
   }
 
   /**
@@ -665,40 +762,52 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
    * over charging, and charging over returning.
    */
   private operationalStateNow(): number {
-    const clean = this.lastCleanReport
+    const clean = this.lastCleanReport;
+
     if (clean && CLEANING_STATES.has(clean)) {
-      return 1 // Running
+      return 1; // Running
     }
+
     if (this.lastChargeState === 'charging') {
-      return 65 // Charging
+      return 65; // Charging
     }
+
     if (clean === 'returning' || this.lastChargeState === 'returning') {
-      return 64 // SeekingCharger
+      return 64; // SeekingCharger
     }
+
     if (clean === 'pause') {
-      return 2 // Paused
+      return 2; // Paused
     }
+
     // Not cleaning, charging or heading home. A robot that stopped away from
     // the dock stays Stopped until it is seen heading home or charging;
     // anything else is sitting on the dock
     if ([0, 1, 2].includes(this.currentOperationalState)) {
-      return 0 // Stopped
+      return 0; // Stopped
     }
-    return 66 // Docked
+
+    return 66; // Docked
   }
 
   /** The battery's PowerSource.BatChargeState for the state worked out above. */
   private batChargeState(): number {
     if (!this.lastChargeState) {
-      return 0 // Unknown
+      return 0; // Unknown
     }
+
     if (this.currentOperationalState === 65) {
-      return 1 // IsCharging
+      return 1; // IsCharging
     }
-    if (this.currentOperationalState === 66 && this.lastBatteryPercent === 100) {
-      return 2 // IsAtFullCharge
+
+    if (
+      this.currentOperationalState === 66 &&
+      this.lastBatteryPercent === 100
+    ) {
+      return 2; // IsAtFullCharge
     }
-    return 3 // IsNotCharging
+
+    return 3; // IsNotCharging
   }
 
   /**
@@ -709,147 +818,176 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
    */
   private async syncStatus(): Promise<void> {
     if (!this.lastCleanReport && !this.lastChargeState) {
-      return
+      return;
     }
-    const operationalState = this.operationalStateNow()
-    // A paused clean is still a clean, so the run mode stays Cleaning
-    const runMode = [1, 2].includes(operationalState)
-      ? 1
-      : 0
-    this.currentOperationalState = operationalState
-    const batChargeState = this.batChargeState()
 
-    const updates: Promise<boolean>[] = []
+    const operationalState = this.operationalStateNow();
+    // A paused clean is still a clean, so the run mode stays Cleaning
+    const runMode = [1, 2].includes(operationalState) ? 1 : 0;
+
+    this.currentOperationalState = operationalState;
+    const batChargeState = this.batChargeState();
+
+    const updates: Promise<boolean>[] = [];
+
     if (runMode !== this.sentRunMode) {
-      this.sentRunMode = runMode
-      updates.push(this.updateState('rvcRunMode', { currentMode: runMode }))
+      this.sentRunMode = runMode;
+      updates.push(this.updateState('rvcRunMode', { currentMode: runMode }));
     }
+
     if (operationalState !== this.sentOperationalState) {
-      this.sentOperationalState = operationalState
-      updates.push(this.updateState('rvcOperationalState', { operationalState }))
+      this.sentOperationalState = operationalState;
+      updates.push(
+        this.updateState('rvcOperationalState', { operationalState }),
+      );
     }
+
     if (batChargeState !== this.sentBatChargeState) {
-      this.sentBatChargeState = batChargeState
-      updates.push(this.updateState('powerSource', { batChargeState }))
+      this.sentBatChargeState = batChargeState;
+      updates.push(this.updateState('powerSource', { batChargeState }));
     }
-    await Promise.all(updates)
+
+    await Promise.all(updates);
   }
 
   private async onBatteryInfo(newVal: number): Promise<void> {
     if (newVal == null || newVal < 0 || newVal > 100) {
-      this.logDebug(`BatteryInfo received with invalid value: ${newVal}`)
-      return
+      this.logDebug(`BatteryInfo received with invalid value: ${newVal}`);
+
+      return;
     }
+
     // batPercentRemaining uses half-percent units (0-200)
-    const batPercentRemaining = newVal * 2
+    const batPercentRemaining = newVal * 2;
     // batChargeLevel: 0 = OK, 1 = Warning, 2 = Critical
-    const batChargeLevel = newVal <= 10
-      ? 2
-      : newVal <= 20
-        ? 1
-        : 0
-    this.lastBatteryPercent = newVal
-    const batChargeState = this.batChargeState()
-    this.sentBatChargeState = batChargeState
+    const batChargeLevel = newVal <= 10 ? 2 : newVal <= 20 ? 1 : 0;
+
+    this.lastBatteryPercent = newVal;
+    const batChargeState = this.batChargeState();
+
+    this.sentBatChargeState = batChargeState;
     await this.updateState('powerSource', {
       status: 1, // active
       batPercentRemaining,
       batChargeLevel,
       batChargeState,
-    })
+    });
   }
 
   /** Maps Ecovacs CleanSpeed to Matter rvcCleanMode. */
   private async onCleanSpeed(newVal: number): Promise<void> {
-    let cleanMode = SPEED_TO_MODE[newVal] ?? 0
+    let cleanMode = SPEED_TO_MODE[newVal] ?? 0;
+
     // Older robots only have the two modes, so their high speeds are both Max
     if (!this.isV2) {
-      cleanMode = [3, 4].includes(newVal)
-        ? 3
-        : 0
+      cleanMode = [3, 4].includes(newVal) ? 3 : 0;
     }
-    await this.updateState('rvcCleanMode', { currentMode: cleanMode })
+
+    await this.updateState('rvcCleanMode', { currentMode: cleanMode });
   }
 
   // ──────────────────────────────────────────────────────────────────────────
   // Matter handlers: Matter → Ecovacs commands
   // ──────────────────────────────────────────────────────────────────────────
 
-  private async handleChangeRunMode(request: MatterRequests.ChangeToMode): Promise<void> {
-    this.logInfo(`rvcRunMode.changeToMode → ${request.newMode}`)
+  private async handleChangeRunMode(
+    request: MatterRequests.ChangeToMode,
+  ): Promise<void> {
+    this.logInfo(`rvcRunMode.changeToMode → ${request.newMode}`);
+
     if (!this.isDeviceReady()) {
-      return
+      return;
     }
+
     switch (request.newMode) {
       case 0: // Idle → go home
-        this.control.run('Charge')
-        break
+        this.control.run('Charge');
+        break;
       case 1: // Cleaning → clean the selected areas, or everywhere if none
-        await this.startCleaning()
-        break
+        await this.startCleaning();
+        break;
       case 2: // Mapping (not all devices support this – send auto clean as fallback)
-        this.control.run(this.isV2 ? 'Clean_V2' : 'Clean')
-        break
+        this.control.run(this.isV2 ? 'Clean_V2' : 'Clean');
+        break;
       default:
-        this.logWarn(`unsupported run mode: ${request.newMode}`)
+        this.logWarn(`unsupported run mode: ${request.newMode}`);
     }
   }
 
-  private async handleChangeCleanMode(request: MatterRequests.ChangeToMode): Promise<void> {
-    this.logInfo(`rvcCleanMode.changeToMode → ${request.newMode}`)
+  private async handleChangeCleanMode(
+    request: MatterRequests.ChangeToMode,
+  ): Promise<void> {
+    this.logInfo(`rvcCleanMode.changeToMode → ${request.newMode}`);
+
     if (!this.isDeviceReady()) {
-      return
+      return;
     }
-    const speed = MODE_TO_SPEED[request.newMode]
-    if (speed === undefined || (!this.isV2 && ![0, 3].includes(request.newMode))) {
-      this.logWarn(`unsupported clean mode: ${request.newMode}`)
-      return
+
+    const speed = MODE_TO_SPEED[request.newMode];
+
+    if (
+      speed === undefined ||
+      (!this.isV2 && ![0, 3].includes(request.newMode))
+    ) {
+      this.logWarn(`unsupported clean mode: ${request.newMode}`);
+
+      return;
     }
-    this.control.run('SetCleanSpeed', speed)
+
+    this.control.run('SetCleanSpeed', speed);
   }
 
   private async handlePause(): Promise<void> {
-    this.logInfo('rvcOperationalState.pause')
+    this.logInfo('rvcOperationalState.pause');
+
     if (!this.isDeviceReady()) {
-      return
+      return;
     }
+
     if (this.workStateMode === 'on') {
-      this.sendNamedCommand('clean_V2', { act: 'pause' })
+      this.sendNamedCommand('clean_V2', { act: 'pause' });
     } else {
-      this.control.run('Pause')
+      this.control.run('Pause');
     }
-    await this.updateOperationalState(2) // Paused
+
+    await this.updateOperationalState(2); // Paused
   }
 
   private async handleResume(): Promise<void> {
-    this.logInfo('rvcOperationalState.resume')
+    this.logInfo('rvcOperationalState.resume');
+
     if (!this.isDeviceReady()) {
-      return
+      return;
     }
+
     if (this.workStateMode === 'on') {
-      this.sendNamedCommand('clean_V2', { act: 'resume' })
+      this.sendNamedCommand('clean_V2', { act: 'resume' });
     } else {
-      this.control.run('Resume')
+      this.control.run('Resume');
     }
-    await this.updateRunMode(1) // Cleaning
-    await this.updateOperationalState(1) // Running
+
+    await this.updateRunMode(1); // Cleaning
+    await this.updateOperationalState(1); // Running
   }
 
   private async handleGoHome(): Promise<void> {
-    this.logInfo('rvcOperationalState.goHome')
+    this.logInfo('rvcOperationalState.goHome');
+
     if (!this.isDeviceReady()) {
-      return
+      return;
     }
+
     if (this.workStateMode === 'on') {
       // Charge alone only parks the run on these robots - it stays paused on
       // the dock and blocks the next start - so end it first, as the app's
       // 'end and return' does
-      this.sendNamedCommand('clean_V2', { act: 'stop' })
-      await new Promise(resolve => setTimeout(resolve, 1500))
+      this.sendNamedCommand('clean_V2', { act: 'stop' });
+      await new Promise((resolve) => setTimeout(resolve, 1500));
     }
-    this.control.run('Charge')
-    await this.updateRunMode(0) // Idle
-    await this.updateOperationalState(64) // SeekingCharger
+
+    this.control.run('Charge');
+    await this.updateRunMode(0); // Idle
+    await this.updateOperationalState(64); // SeekingCharger
   }
 
   /**
@@ -860,53 +998,76 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
    * once this returns, and keeps it over a restart, so the start reads it from
    * there rather than from a copy here that a restart would empty
    */
-  private async handleSelectAreas(request: MatterRequests.SelectAreas): Promise<void> {
-    this.logInfo(`serviceArea.selectAreas → ${JSON.stringify(request.newAreas)}`)
+  private async handleSelectAreas(
+    request: MatterRequests.SelectAreas,
+  ): Promise<void> {
+    this.logInfo(
+      `serviceArea.selectAreas → ${JSON.stringify(request.newAreas)}`,
+    );
   }
 
   /** Start a run: the selected areas as a spot area clean, or a full clean if none are selected. */
   private async startCleaning(): Promise<void> {
-    const selectedAreaIds = (await this.readState('serviceArea'))?.selectedAreas ?? []
+    const selectedAreaIds =
+      (await this.readState('serviceArea'))?.selectedAreas ?? [];
+
     if (selectedAreaIds.length === 0) {
-      this.logDebug('No areas selected — starting full auto clean.')
-      this.control.run(this.isV2 ? 'Clean_V2' : 'Clean')
-      return
+      this.logDebug('No areas selected — starting full auto clean.');
+      this.control.run(this.isV2 ? 'Clean_V2' : 'Clean');
+
+      return;
     }
 
     // The robot may have been carried to another floor since the map was last
     // read, so ask which map it is on now. Otherwise an area ID from the other
     // floor is sent and a different room with the same ID gets cleaned
-    await this.refreshCurrentMap()
-    this.logInfo(`Robot is on map ${this.currentMapId === undefined
-      ? 'unknown (no map check possible)'
-      : `'${this.mapsById.get(this.currentMapId) ?? '?'}' (${this.currentMapId})`}`)
+    await this.refreshCurrentMap();
+    this.logInfo(
+      `Robot is on map ${
+        this.currentMapId === undefined
+          ? 'unknown (no map check possible)'
+          : `'${this.mapsById.get(this.currentMapId) ?? '?'}' (${this.currentMapId})`
+      }`,
+    );
 
     // Ecovacs only cleans spot areas of the map the robot is on
-    const validAreas: number[] = []
-    const ecovacsAreaIds: number[] = []
+    const validAreas: number[] = [];
+    const ecovacsAreaIds: number[] = [];
+
     for (const areaId of selectedAreaIds) {
-      const area = this.areasById.get(areaId)
+      const area = this.areasById.get(areaId);
+
       if (!area) {
-        this.logWarn(`Selected area ID ${areaId} no longer exists, skipping`)
-        continue
+        this.logWarn(`Selected area ID ${areaId} no longer exists, skipping`);
+        continue;
       }
+
       if (this.currentMapId !== undefined && area.mapId !== this.currentMapId) {
-        this.logWarn(`Area '${area.name}' is on map '${this.mapsById.get(area.mapId)}', but the robot is on map '${this.mapsById.get(this.currentMapId) ?? this.currentMapId}', skipping`)
-        continue
+        this.logWarn(
+          `Area '${area.name}' is on map '${this.mapsById.get(area.mapId)}', but the robot is on map '${this.mapsById.get(this.currentMapId) ?? this.currentMapId}', skipping`,
+        );
+        continue;
       }
-      validAreas.push(areaId)
-      ecovacsAreaIds.push(area.ecovacsAreaId)
+
+      validAreas.push(areaId);
+      ecovacsAreaIds.push(area.ecovacsAreaId);
     }
 
     if (validAreas.length === 0) {
       // Homebridge sets the new run mode once this handler returns, so setting
       // Idle here was overwritten and Home showed Cleaning with the robot still
       // docked. Refusing the command leaves the run mode as it was
-      throw this.cannotRun('None of the selected areas can be cleaned from where the robot is, not starting.')
+      throw this.cannotRun(
+        'None of the selected areas can be cleaned from where the robot is, not starting.',
+      );
     }
 
-    const areaCommand = ecovacsAreaIds.join(',')
-    this.logInfo(`Cleaning ${validAreas.map(id => `'${this.areasById.get(id)?.name}'`).join(', ')} (Ecovacs area IDs ${areaCommand})`)
+    const areaCommand = ecovacsAreaIds.join(',');
+
+    this.logInfo(
+      `Cleaning ${validAreas.map((id) => `'${this.areasById.get(id)?.name}'`).join(', ')} (Ecovacs area IDs ${areaCommand})`,
+    );
+
     if (this.workStateMode === 'on') {
       // These robots refuse the spotArea type ('unknown type') and take rooms
       // as freeClean. Whether they also mop follows their own (per room)
@@ -921,11 +1082,11 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
         },
         mode: '',
         router: 'plan',
-      })
+      });
     } else if (this.isV2) {
-      this.control.run('SpotArea_V2', areaCommand)
+      this.control.run('SpotArea_V2', areaCommand);
     } else {
-      this.control.run('SpotArea', 'start', areaCommand)
+      this.control.run('SpotArea', 'start', areaCommand);
     }
   }
 
@@ -935,37 +1096,44 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
    * other error from a handler is still sent back as a failure.
    */
   private cannotRun(message: string): Error {
-    this.logWarn(message)
-    const status = this.api.matter?.status
+    this.logWarn(message);
+    const status = this.api.matter?.status;
+
     return status?.InvalidInState
       ? new status.InvalidInState(message)
-      : new Error(message)
+      : new Error(message);
   }
 
   /**
    * Ask the robot for its maps and wait (briefly) for the reply naming the
    * current one. Falls back to the last known map if no reply arrives in time.
    */
-  private async refreshCurrentMap(timeoutMs = REFRESH_MAP_TIMEOUT_MS): Promise<void> {
+  private async refreshCurrentMap(
+    timeoutMs = REFRESH_MAP_TIMEOUT_MS,
+  ): Promise<void> {
     if (typeof this.control?.once !== 'function') {
-      return
+      return;
     }
+
     await new Promise<void>((resolve) => {
-      let timer: ReturnType<typeof setTimeout> | undefined
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const done = () => {
-        clearTimeout(timer)
-        this.control.removeListener?.('CurrentMapMID', done)
-        resolve()
-      }
+        clearTimeout(timer);
+        this.control.removeListener?.('CurrentMapMID', done);
+        resolve();
+      };
+
       timer = setTimeout(() => {
-        this.logInfo('No reply with the current map within 4s, using the last known map.')
-        done()
-      }, timeoutMs)
+        this.logInfo(
+          'No reply with the current map within 4s, using the last known map.',
+        );
+        done();
+      }, timeoutMs);
       // The 'CurrentMapMID' listener in connectControl updates currentMapId
       // first, as it was registered earlier
-      this.control.once('CurrentMapMID', done)
-      this.control.run('GetMaps')
-    })
+      this.control.once('CurrentMapMID', done);
+      this.control.run('GetMaps');
+    });
   }
 
   /**
@@ -973,43 +1141,51 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
    * way to skip a room part way through a run, and changing the selection here
    * made Matter's own check fail, as the area was then no longer selected
    */
-  private async handleSkipArea(request: MatterRequests.SkipArea): Promise<void> {
-    this.logInfo(`serviceArea.skipArea → area ${request.skippedArea}`)
+  private async handleSkipArea(
+    request: MatterRequests.SkipArea,
+  ): Promise<void> {
+    this.logInfo(`serviceArea.skipArea → area ${request.skippedArea}`);
   }
 
   // ──────────────────────────────────────────────────────────────────────────
   // Public update helpers (callable from the platform for immediate sync)
   // ──────────────────────────────────────────────────────────────────────────
 
-  public async updateOperationalState(state: number): Promise<void> {
-    this.currentOperationalState = state
-    this.sentOperationalState = state
-    await this.updateState('rvcOperationalState', { operationalState: state })
+  async updateOperationalState(state: number): Promise<void> {
+    this.currentOperationalState = state;
+    this.sentOperationalState = state;
+    await this.updateState('rvcOperationalState', { operationalState: state });
   }
 
-  public async updateRunMode(mode: number): Promise<void> {
-    this.sentRunMode = mode
-    await this.updateState('rvcRunMode', { currentMode: mode })
+  async updateRunMode(mode: number): Promise<void> {
+    this.sentRunMode = mode;
+    await this.updateState('rvcRunMode', { currentMode: mode });
   }
 
   /** The map ID ranges from the area list Matter saved, read once. */
   private loadMapSlots(): Promise<Map<number, number>> {
     this.mapSlotsLoaded ??= (async () => {
-      const slots = new Map<number, number>()
-      const saved = (await this.readState('serviceArea'))?.supportedAreas ?? []
+      const slots = new Map<number, number>();
+      const saved = (await this.readState('serviceArea'))?.supportedAreas ?? [];
+
       for (const { areaId, mapId } of saved) {
         if (mapId !== null && mapId !== undefined && !slots.has(mapId)) {
-          slots.set(mapId, Math.floor(areaId / AREA_ID_MAP_STRIDE))
+          slots.set(mapId, Math.floor(areaId / AREA_ID_MAP_STRIDE));
         }
       }
-      return slots
-    })()
-    return this.mapSlotsLoaded
+
+      return slots;
+    })();
+
+    return this.mapSlotsLoaded;
   }
 
   /** Push the current map/area data into the Matter serviceArea cluster. */
   private async flushServiceAreas(): Promise<void> {
-    const supportedMaps = Array.from(this.mapsById.entries(), ([mapId, name]) => ({ mapId, name }))
+    const supportedMaps = Array.from(
+      this.mapsById.entries(),
+      ([mapId, name]) => ({ mapId, name }),
+    );
 
     // Ecovacs area IDs restart at 0 on every map, so give each map its own ID
     // range. A map keeps the range it had before, even when another map is
@@ -1018,36 +1194,56 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
     // Ecovacs area IDs
     // A room is only sent once its map is known. Matter refuses the whole
     // list if any room has no map while maps are listed
-    const areas = Array.from(this.ecovacsAreas.values()).filter(area => this.mapsById.has(area.mapId))
-    const mapSlots = await this.loadMapSlots()
-    for (const mapId of Array.from(this.mapsById.keys()).sort((a, b) => a - b)) {
+    const areas = Array.from(this.ecovacsAreas.values()).filter((area) =>
+      this.mapsById.has(area.mapId),
+    );
+    const mapSlots = await this.loadMapSlots();
+
+    for (const mapId of Array.from(this.mapsById.keys()).sort(
+      (a, b) => a - b,
+    )) {
       if (!mapSlots.has(mapId)) {
-        const taken = new Set(mapSlots.values())
-        let slot = 0
+        const taken = new Set(mapSlots.values());
+        let slot = 0;
+
         while (taken.has(slot)) {
-          slot += 1
+          slot += 1;
         }
-        mapSlots.set(mapId, slot)
+
+        mapSlots.set(mapId, slot);
       }
     }
-    this.areasById = new Map(areas.map(area => [mapSlots.get(area.mapId)! * AREA_ID_MAP_STRIDE + area.ecovacsAreaId, area]))
 
-    const supportedAreas = Array.from(this.areasById.entries(), ([areaId, { mapId, name }]) => ({
-      areaId,
-      mapId,
-      areaInfo: {
-        locationInfo: { locationName: name },
-      },
-    }))
+    this.areasById = new Map(
+      areas.map((area) => [
+        mapSlots.get(area.mapId)! * AREA_ID_MAP_STRIDE + area.ecovacsAreaId,
+        area,
+      ]),
+    );
+
+    const supportedAreas = Array.from(
+      this.areasById.entries(),
+      ([areaId, { mapId, name }]) => ({
+        areaId,
+        mapId,
+        areaInfo: {
+          locationInfo: { locationName: name },
+        },
+      }),
+    );
     // Every map refresh re-reads every area, one event each - only send when
     // the list actually changed, not once per area
-    const serialised = JSON.stringify({ supportedMaps, supportedAreas })
+    const serialised = JSON.stringify({ supportedMaps, supportedAreas });
+
     if (serialised === this.sentServiceAreas) {
-      return
+      return;
     }
+
     // Only remembered once Matter took it, so a refused list is tried again
-    if (await this.updateState('serviceArea', { supportedMaps, supportedAreas })) {
-      this.sentServiceAreas = serialised
+    if (
+      await this.updateState('serviceArea', { supportedMaps, supportedAreas })
+    ) {
+      this.sentServiceAreas = serialised;
     }
   }
 
@@ -1056,21 +1252,25 @@ export class EcovacsRoboticVacuumAccessory extends BaseMatterAccessory {
   // ──────────────────────────────────────────────────────────────────────────
 
   /** Disconnect the underlying device control (called during plugin shutdown). */
-  public disconnect(): void {
+  disconnect(): void {
     if (this.control?.is_ready) {
-      this.control.disconnect()
+      this.control.disconnect();
     }
   }
 
   private isDeviceReady(): boolean {
     if (!this.control) {
-      this.logWarn('command ignored – device not yet connected')
-      return false
+      this.logWarn('command ignored – device not yet connected');
+
+      return false;
     }
+
     if (!this.control.is_ready) {
-      this.logWarn('command ignored – device not ready')
-      return false
+      this.logWarn('command ignored – device not ready');
+
+      return false;
     }
-    return true
+
+    return true;
   }
 }

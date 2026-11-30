@@ -1,5 +1,5 @@
-import { Buffer } from 'node:buffer'
-import zlib from 'node:zlib'
+import { Buffer } from 'node:buffer';
+import zlib from 'node:zlib';
 
 /**
  * Newer robots that the bundled ecovacs-deebot library does not list yet (seen
@@ -20,7 +20,7 @@ import zlib from 'node:zlib'
  */
 
 /** 'rcp not support' - the robot does not know the command */
-export const UNSUPPORTED_COMMAND = 20003
+export const UNSUPPORTED_COMMAND = 20003;
 
 /**
  * The room list in the form the freeClean clean type wants: '1,4;1,5;' for
@@ -30,80 +30,107 @@ export const UNSUPPORTED_COMMAND = 20003
 export function freeCleanValue(areaCommand: string): string {
   return areaCommand
     .split(',')
-    .map(id => id.trim())
-    .filter(id => id !== '')
-    .map(id => `1,${id};`)
-    .join('')
+    .map((id) => id.trim())
+    .filter((id) => id !== '')
+    .map((id) => `1,${id};`)
+    .join('');
 }
 
 /**
  * The rooms from a getMapSet_V2 reply - one entry per room, starting
  * [id, name, ...]. Returns undefined for a reply that is not a room list.
  */
-export function decodeMapSetV2Rooms(data: any): { mapId: number, rooms: { id: number, name: string }[] } | undefined {
+export function decodeMapSetV2Rooms(
+  data: any,
+): { mapId: number; rooms: { id: number; name: string }[] } | undefined {
   if (data?.type !== 'ar' || data?.mid === undefined) {
-    return undefined
+    return undefined;
   }
-  const mapId = Number(data.mid)
-  let subsets: any = data.subsets
+
+  const mapId = Number(data.mid);
+  let subsets: any = data.subsets;
+
   if (typeof subsets === 'string') {
-    const zstdDecompressSync = (zlib as any).zstdDecompressSync
+    const zstdDecompressSync = (zlib as any).zstdDecompressSync;
+
     if (typeof zstdDecompressSync !== 'function') {
-      throw new TypeError('this Node.js version cannot decompress the room list (zstd needs Node.js 22.15 or newer)')
+      throw new TypeError(
+        'this Node.js version cannot decompress the room list (zstd needs Node.js 22.15 or newer)',
+      );
     }
-    subsets = JSON.parse(zstdDecompressSync(Buffer.from(subsets, 'base64')).toString('utf8'))
+
+    subsets = JSON.parse(
+      zstdDecompressSync(Buffer.from(subsets, 'base64')).toString('utf8'),
+    );
   }
+
   if (!Array.isArray(subsets) || Number.isNaN(mapId)) {
-    return undefined
+    return undefined;
   }
-  const rooms: { id: number, name: string }[] = []
+
+  const rooms: { id: number; name: string }[] = [];
+
   for (const subset of subsets) {
-    const id = Number(subset?.[0])
+    const id = Number(subset?.[0]);
+
     if (Number.isNaN(id)) {
-      continue
+      continue;
     }
-    rooms.push({ id, name: String(subset?.[1] ?? '').trim() || `Area ${id}` })
+
+    rooms.push({ id, name: String(subset?.[1] ?? '').trim() || `Area ${id}` });
   }
-  return { mapId, rooms }
+
+  return { mapId, rooms };
 }
 
 // Station states during which a run is held, but still under way
-const STATION_BUSY = [
-  'washing',
-  'spindrying',
-  'addwater',
-  'emptying',
-]
+const STATION_BUSY = ['washing', 'spindrying', 'addwater', 'emptying'];
 
-const headingHome = (value: string) => value.includes('return') || value.includes('gocharg') || value.includes('goback')
+const headingHome = (value: string) =>
+  value.includes('return') ||
+  value.includes('gocharg') ||
+  value.includes('goback');
 
 /**
  * A getWorkState reply as the clean report the accessory already understands.
  * Example reply:
  * {"paused":0,"robotState":{"cleanState":{"type":"freeClean"},"state":"cleaning"},"stationState":{"state":"idle"}}
  */
-export function workStateCleanReport(data: any): 'returning' | 'pause' | 'clean' | 'idle' {
-  const state = String(data?.robotState?.state ?? '').toLowerCase()
-  const station = String(data?.stationState?.state ?? '').toLowerCase()
+export function workStateCleanReport(
+  data: any,
+): 'returning' | 'pause' | 'clean' | 'idle' {
+  const state = String(data?.robotState?.state ?? '').toLowerCase();
+  const station = String(data?.stationState?.state ?? '').toLowerCase();
+
   // Heading home shows up as the station's state, and wins, as a run that is
   // being ended can still read 'cleaning'
   if (headingHome(station) || headingHome(state)) {
-    return 'returning'
+    return 'returning';
   }
+
   if (state.includes('clean')) {
     // A run held while the station washes the mop reads paused, but is under way
-    if (Number(data?.paused) === 1 && !STATION_BUSY.some(value => station.includes(value))) {
-      return 'pause'
+    if (
+      Number(data?.paused) === 1 &&
+      !STATION_BUSY.some((value) => station.includes(value))
+    ) {
+      return 'pause';
     }
-    return 'clean'
+
+    return 'clean';
   }
-  return 'idle'
+
+  return 'idle';
 }
 
 /** The parts of an ecovacs-deebot `tools` module used to look a model up */
 export interface ModelList {
-  isKnownDevice: (deviceClass: string) => boolean
-  getDeviceProperty: (deviceClass: string, property: string, defaultValue?: unknown) => unknown
+  isKnownDevice: (deviceClass: string) => boolean;
+  getDeviceProperty: (
+    deviceClass: string,
+    property: string,
+    defaultValue?: unknown,
+  ) => unknown;
 }
 
 /**
@@ -113,19 +140,31 @@ export interface ModelList {
  * V1 - such as the yeedi cube (6r6dbt) and the Yeedi Floor 3 Station (t6kipw,
  * u3bsxq), which take the old commands today and keep them
  */
-export function treatAsUnlistedV2(loadedDevice: any, alphaModels?: ModelList): boolean {
-  if (loadedDevice?.isKnownDevice?.() !== false || !loadedDevice.is950type?.()) {
-    return false
+export function treatAsUnlistedV2(
+  loadedDevice: any,
+  alphaModels?: ModelList,
+): boolean {
+  if (
+    loadedDevice?.isKnownDevice?.() !== false ||
+    !loadedDevice.is950type?.()
+  ) {
+    return false;
   }
-  const deviceClass = String(loadedDevice.deviceClass ?? '')
-  if (alphaModels?.isKnownDevice(deviceClass) && alphaModels.getDeviceProperty(deviceClass, 'V2', false) !== true) {
-    return false
+
+  const deviceClass = String(loadedDevice.deviceClass ?? '');
+
+  if (
+    alphaModels?.isKnownDevice(deviceClass) &&
+    alphaModels.getDeviceProperty(deviceClass, 'V2', false) !== true
+  ) {
+    return false;
   }
-  return true
+
+  return true;
 }
 
 /** Lower than the plugin's 30-second minimum is not allowed */
-const WORK_STATE_POLL_INTERVAL = 30
+const WORK_STATE_POLL_INTERVAL = 30;
 
 /**
  * How often to ask a robot that reports through getWorkState for its state,
@@ -137,17 +176,18 @@ const WORK_STATE_POLL_INTERVAL = 30
  */
 export function workStatePollInterval(pollInterval: number): number {
   if (pollInterval <= 0) {
-    return 0
+    return 0;
   }
-  return Math.min(pollInterval, WORK_STATE_POLL_INTERVAL)
+
+  return Math.min(pollInterval, WORK_STATE_POLL_INTERVAL);
 }
 
 /** What to do with the replies the library cannot handle */
 export interface WorkStateReplyHandlers {
-  onWorkState: (data: any) => void
-  onWorkStateRefused: () => void
-  onMapSetV2: (data: any) => void
-  onRefused: (command: string) => void
+  onWorkState: (data: any) => void;
+  onWorkStateRefused: () => void;
+  onMapSetV2: (data: any) => void;
+  onRefused: (command: string) => void;
 }
 
 /**
@@ -161,49 +201,63 @@ export interface WorkStateReplyHandlers {
  * @param ecovacs the library's protocol object (`loadedDevice.ecovacs`)
  * @returns whether the replies could be routed
  */
-export function routeWorkStateReplies(ecovacs: any, handlers: WorkStateReplyHandlers): boolean {
+export function routeWorkStateReplies(
+  ecovacs: any,
+  handlers: WorkStateReplyHandlers,
+): boolean {
   if (!ecovacs || typeof ecovacs.handleMessage !== 'function') {
-    return false
+    return false;
   }
-  const refused = new Set<string>()
-  const handleMessage = ecovacs.handleMessage.bind(ecovacs)
+
+  const refused = new Set<string>();
+  const handleMessage = ecovacs.handleMessage.bind(ecovacs);
+
   ecovacs.handleMessage = (topic: string, message: any, type = 'incoming') => {
     if (type === 'response') {
-      const name = String(topic)
-      let parsed: any
+      const name = String(topic);
+      let parsed: any;
+
       try {
-        parsed = typeof message === 'string'
-          ? JSON.parse(message)
-          : message
+        parsed = typeof message === 'string' ? JSON.parse(message) : message;
       } catch {
-        return handleMessage(topic, message, type)
+        return handleMessage(topic, message, type);
       }
-      const code = parsed?.body?.code
+
+      const code = parsed?.body?.code;
+
       if (code === UNSUPPORTED_COMMAND) {
         if (name === 'getWorkState') {
-          handlers.onWorkStateRefused()
+          handlers.onWorkStateRefused();
         }
+
         if (!refused.has(name)) {
-          refused.add(name)
-          handlers.onRefused(name)
+          refused.add(name);
+          handlers.onRefused(name);
         }
-        return
+
+        return;
       }
+
       if (code === 0 && name === 'getWorkState') {
-        handlers.onWorkState(parsed.body.data)
-        return
+        handlers.onWorkState(parsed.body.data);
+
+        return;
       }
+
       if (code === 0 && name === 'getMapSet_V2') {
-        handlers.onMapSetV2(parsed.body.data)
-        return
+        handlers.onMapSetV2(parsed.body.data);
+
+        return;
       }
     }
-    return handleMessage(topic, message, type)
-  }
-  return true
+
+    return handleMessage(topic, message, type);
+  };
+
+  return true;
 }
 
 /** Whether this Node.js can unpack a getMapSet_V2 room list (zstd, Node.js 22.15+) */
 export function canReadRoomList(): boolean {
-  return typeof (zlib as any).zstdDecompressSync === 'function'
+  return typeof (zlib as any).zstdDecompressSync === 'function';
 }

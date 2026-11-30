@@ -1,22 +1,25 @@
 // Seconds between state refreshes for a Matter vacuum with no setting of
 // its own. Matches the placeholder the settings form has always shown.
-const DEFAULT_MATTER_POLL_INTERVAL = 120
+const DEFAULT_MATTER_POLL_INTERVAL = 120;
 
 function parseError(err: Error, hideStack: string[] = []) {
-  let toReturn = err.message
+  let toReturn = err.message;
+
   if (err.stack && err.stack.length > 0 && !hideStack.includes(err.message)) {
-    const stack = err.stack.split('\n')
+    const stack = err.stack.split('\n');
+
     if (stack[1]) {
-      toReturn += stack[1].trim()
+      toReturn += stack[1].trim();
     }
   }
-  return toReturn
+
+  return toReturn;
 }
 
 function sleep(seconds) {
   return new Promise((resolve) => {
-    setTimeout(resolve, seconds * 1000)
-  })
+    setTimeout(resolve, seconds * 1000);
+  });
 }
 
 /**
@@ -38,12 +41,18 @@ function sleep(seconds) {
 function matterPollInterval(configured?: number): number {
   // An explicit 0 means the user asked for no polling, and is left alone
   if (configured === 0) {
-    return 0
+    return 0;
   }
-  if (typeof configured === 'number' && Number.isFinite(configured) && configured > 0) {
-    return configured
+
+  if (
+    typeof configured === 'number' &&
+    Number.isFinite(configured) &&
+    configured > 0
+  ) {
+    return configured;
   }
-  return DEFAULT_MATTER_POLL_INTERVAL
+
+  return DEFAULT_MATTER_POLL_INTERVAL;
 }
 
-export { DEFAULT_MATTER_POLL_INTERVAL, matterPollInterval, parseError, sleep }
+export { DEFAULT_MATTER_POLL_INTERVAL, matterPollInterval, parseError, sleep };
