@@ -80,7 +80,7 @@
   "dependencies": {
     "@homebridge/plugin-ui-utils": "^2.3.0",
     "ecovacs-deebot": "^0.9.5",
-    "ecovacs-deebot-alpha": "npm:ecovacs-deebot@1.0.0-alpha.23",
+    "ecovacs-deebot-alpha": "npm:ecovacs-deebot@1.0.0-alpha.24",
     "node-persist": "^4.0.4"
   },
   "devDependencies": {
