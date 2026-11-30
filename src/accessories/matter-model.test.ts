@@ -9,9 +9,10 @@ import {
   PROGRESS,
   RUN_MODE,
   areaIdOf,
-  cleanModeOf,
+  cleanModeRefusal,
   cleanModes,
   countdownTime,
+  currentCleanMode,
   estimatedEndTime,
   operationalError,
   operationalState,
@@ -23,6 +24,7 @@ import {
   runMode,
   runModeRefusal,
   serviceArea,
+  workModesOf,
 } from './matter-model.js';
 
 const state = (changes: Partial<RobotState> = {}): RobotState => ({
@@ -101,27 +103,93 @@ describe('refusals', () => {
 });
 
 describe('clean modes', () => {
-  it('offers suction always, and work modes or water levels where the robot has them', () => {
-    const ids = (modes: { mode: number }[]) => modes.map(({ mode }) => mode);
-
-    expect(ids(cleanModes({ workModes: false, waterLevels: false }))).toEqual([
-      0, 1, 3, 4,
-    ]);
-    expect(ids(cleanModes({ workModes: true, waterLevels: false }))).toContain(
-      13,
+  const ids = (modes: { mode: number }[]) => modes.map(({ mode }) => mode);
+  const tags = (modes: { mode: number; modeTags: { value: number }[] }[]) =>
+    Object.fromEntries(
+      modes.map(({ mode, modeTags }) => [mode, modeTags.map((t) => t.value)]),
     );
-    expect(ids(cleanModes({ workModes: false, waterLevels: true }))).toContain(
-      23,
+  const x12 = cleanModes({ workModes: workModesOf(0), water: 'custom' });
+  const t8 = cleanModes({ workModes: [], water: 'levels' });
+
+  it('offers each type alone and at each level, as the app offers them', () => {
+    // Vacuum, Vacuum & Mop, Vacuum then Mop; Mop only is not offered on the X12
+    expect(ids(x12)).toEqual([
+      10, 11, 12, 13, 14, 20, 21, 22, 23, 24, 40, 41, 42, 43, 44,
+    ]);
+    expect(ids(cleanModes({ workModes: workModesOf(2) }))).toContain(30);
+    expect(ids(t8)).toEqual([10, 11, 12, 13, 14, 20, 21, 22, 23, 24]);
+    expect(ids(cleanModes({ workModes: [] }))).toEqual([10, 11, 12, 13, 14]);
+  });
+
+  it('tags every mode with its type, and no two alike', () => {
+    const x12Tags = tags(x12);
+
+    expect(x12Tags[10]).toEqual([16385]);
+    expect(x12Tags[20]).toEqual([16385, 16386]);
+    expect(x12Tags[21]).toEqual([16385, 16386, 2]);
+    expect(x12Tags[40]).toEqual([16385, 16386, 16387]);
+    expect(Object.values(x12Tags).every((t) => t.includes(16385))).toBe(true);
+
+    for (const modes of [x12, t8]) {
+      const sets = modes.map(({ modeTags }) =>
+        modeTags
+          .map((t) => t.value)
+          .sort()
+          .join(),
+      );
+
+      expect(new Set(sets).size).toBe(sets.length);
+    }
+  });
+
+  it('shows the type the robot is in, whatever was last chosen', () => {
+    // The bug: vacuum and mop showed as plain vacuum
+    const mopping = state({ workMode: 0, suction: SUCTION.standard });
+
+    expect(currentCleanMode(x12, mopping)).toBe(22);
+    expect(currentCleanMode(x12, mopping, 12)).toBe(22);
+    expect(currentCleanMode(x12, state({ workMode: 1, suction: 1 }))).toBe(13);
+    expect(currentCleanMode(x12, state({ workMode: 3, suction: 2 }))).toBe(44);
+    // Dry mopping and the like show as the type they belong to
+    expect(currentCleanMode(x12, state({ workMode: 7, suction: 0 }))).toBe(42);
+  });
+
+  it('keeps showing a choice while the robot is as it left it', () => {
+    const vacuuming = state({ workMode: 1, suction: SUCTION.quiet });
+
+    expect(currentCleanMode(x12, vacuuming, 10)).toBe(10);
+    expect(currentCleanMode(x12, vacuuming, 11)).toBe(11);
+    expect(currentCleanMode(x12, vacuuming, 20)).toBe(11);
+  });
+
+  it('shows a type alone when its level is unknown', () => {
+    expect(currentCleanMode(x12, state({ workMode: 0, suction: 9 }))).toBe(20);
+  });
+
+  it('shows water when mopping only, in steps of the app slider', () => {
+    const mop = cleanModes({ workModes: workModesOf(2), water: 'custom' });
+
+    expect(currentCleanMode(mop, state({ workMode: 2, customWater: 30 }))).toBe(
+      32,
+    );
+    expect(currentCleanMode(mop, state({ workMode: 2, customWater: 5 }))).toBe(
+      31,
+    );
+    expect(currentCleanMode(mop, state({ workMode: 2, customWater: 45 }))).toBe(
+      34,
     );
   });
 
-  it('finds the mode showing a setting', () => {
-    const modes = cleanModes({ workModes: true, waterLevels: true });
+  it('follows the mop pad on robots without work modes', () => {
+    const padOn = state({ mopAttached: true, water: 3, suction: 0 });
+    const padOff = state({ mopAttached: false, water: 3, suction: 0 });
 
-    expect(cleanModeOf(modes, 'suction', SUCTION.quiet)).toBe(1);
-    expect(cleanModeOf(modes, 'workMode', 2)).toBe(12);
-    expect(cleanModeOf(modes, 'water', 3)).toBe(22);
-    expect(cleanModeOf(modes, 'water', 9)).toBeUndefined();
+    expect(currentCleanMode(t8, padOn)).toBe(23);
+    expect(currentCleanMode(t8, padOff)).toBe(12);
+    expect(cleanModeRefusal({ mop: false }, padOn)?.status).toBe(3);
+    expect(cleanModeRefusal({ mop: true }, padOff)?.status).toBe(3);
+    expect(cleanModeRefusal({ mop: true, water: 2 }, padOn)).toBeUndefined();
+    expect(cleanModeRefusal({ workMode: 1 }, padOn)).toBeUndefined();
   });
 });
 

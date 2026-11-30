@@ -126,6 +126,12 @@ export function resumeRefusal(
 }
 
 // ── Clean mode ───────────────────────────────────────────────────────────
+//
+// Home ignores mode labels: it builds its own controls from the tags, a type
+// (Vacuum, Mop, or both) and one intensity (Quiet, Auto, Max, Deep Clean).
+// So every mode carries its type, the current mode always tells the robot's
+// real one, and each type has a plain mode plus one per level. Choosing a
+// plain mode changes only the type, as the app's work mode picker does
 
 const TAG = {
   auto: 0,
@@ -138,97 +144,269 @@ const TAG = {
   vacuumThenMop: 16387,
 };
 
-export type CleanSetting =
-  | { kind: 'suction'; value: number }
-  | { kind: 'workMode'; value: number }
-  | { kind: 'water'; value: number };
+/** Ecovacs work modes, which say what one clean does */
+export const WORK_MODE = {
+  vacuumAndMop: 0,
+  vacuum: 1,
+  mop: 2,
+  vacuumThenMop: 3,
+};
 
-interface CleanMode {
+/**
+ * The work modes the app offers on every robot that has them. Mop only it
+ * offers on robots that can mop without vacuuming, which we see only when
+ * the robot is in it
+ */
+const COMMON_WORK_MODES = [
+  WORK_MODE.vacuum,
+  WORK_MODE.vacuumAndMop,
+  WORK_MODE.vacuumThenMop,
+];
+
+/**
+ * A work mode as one of the four the app lists: the rarer ones it shows only
+ * when the robot reports them are variants of these (5 and 7 mop after
+ * vacuuming, 6 dry mopping, 8 jet mopping)
+ */
+export function workModeKind(mode: number | undefined): number | undefined {
+  switch (mode) {
+    case 5:
+    case 7:
+      return WORK_MODE.vacuumThenMop;
+    case 6:
+    case 8:
+      return WORK_MODE.mop;
+    default:
+      return mode;
+  }
+}
+
+/** What choosing a clean mode sets; what it leaves out stays as it is */
+export interface CleanSetting {
+  workMode?: number;
+  suction?: number;
+  /** Water level 1-4 */
+  water?: number;
+  /** Water flow 1-50, on robots that set it finely */
+  customWater?: number;
+  /** On robots without work modes the mop pad decides whether they mop */
+  mop?: boolean;
+}
+
+export interface CleanMode {
   label: string;
   mode: number;
   modeTags: { value: number }[];
   setting: CleanSetting;
 }
 
-const mode = (
-  id: number,
-  label: string,
-  tags: number[],
-  setting: CleanSetting,
-): CleanMode => ({
-  label,
-  mode: id,
-  modeTags: tags.map((value) => ({ value })),
-  setting,
-});
+interface Level {
+  tag: number;
+  label: string;
+  setting: CleanSetting;
+}
 
-/** Suction, which every robot has */
-const SUCTION_MODES = [
-  mode(0, 'Standard', [TAG.vacuum, TAG.auto], {
-    kind: 'suction',
-    value: SUCTION.standard,
-  }),
-  mode(1, 'Quiet', [TAG.vacuum, TAG.quiet], {
-    kind: 'suction',
-    value: SUCTION.quiet,
-  }),
-  mode(3, 'Max', [TAG.vacuum, TAG.max], {
-    kind: 'suction',
-    value: SUCTION.max,
-  }),
-  mode(4, 'Max+', [TAG.vacuum, TAG.max, TAG.deepClean], {
-    kind: 'suction',
-    value: SUCTION.maxPlus,
-  }),
+/** Suction, as the app names it */
+const SUCTION_LEVELS: Level[] = [
+  { tag: TAG.quiet, label: 'Quiet', setting: { suction: SUCTION.quiet } },
+  { tag: TAG.auto, label: 'Standard', setting: { suction: SUCTION.standard } },
+  { tag: TAG.max, label: 'Strong', setting: { suction: SUCTION.max } },
+  { tag: TAG.deepClean, label: 'Max', setting: { suction: SUCTION.maxPlus } },
 ];
 
-/** What to do, on robots that vacuum and mop in one run (X12, X1, T20 ...) */
-const WORK_MODES = [
-  mode(10, 'Vacuum & Mop', [TAG.vacuum, TAG.mop], {
-    kind: 'workMode',
-    value: 0,
-  }),
-  mode(11, 'Vacuum only', [TAG.vacuum], { kind: 'workMode', value: 1 }),
-  mode(12, 'Mop only', [TAG.mop], { kind: 'workMode', value: 2 }),
-  mode(13, 'Vacuum then Mop', [TAG.vacuumThenMop], {
-    kind: 'workMode',
-    value: 3,
-  }),
+/** Water in four steps (T8, T9, N8 ...) */
+const WATER_LEVELS: Level[] = [
+  { tag: TAG.min, label: 'Low', setting: { water: 1 } },
+  { tag: TAG.auto, label: 'Medium', setting: { water: 2 } },
+  { tag: TAG.max, label: 'High', setting: { water: 3 } },
+  { tag: TAG.deepClean, label: 'Ultra High', setting: { water: 4 } },
 ];
 
-/** Water flow, on robots that set it in four steps (T8, T9, N8 ...) */
-const WATER_MODES = [
-  mode(20, 'Water Low', [TAG.mop, TAG.min], { kind: 'water', value: 1 }),
-  mode(21, 'Water Medium', [TAG.mop, TAG.auto], { kind: 'water', value: 2 }),
-  mode(22, 'Water High', [TAG.mop, TAG.max], { kind: 'water', value: 3 }),
-  mode(23, 'Water Ultra High', [TAG.mop, TAG.max, TAG.deepClean], {
-    kind: 'water',
-    value: 4,
-  }),
+/** Water on the app's 1-50 slider (X12, X1 ...); 30 is its default */
+const CUSTOM_WATER_LEVELS: Level[] = [
+  { tag: TAG.min, label: 'Low', setting: { customWater: 20 } },
+  { tag: TAG.auto, label: 'Medium', setting: { customWater: 30 } },
+  { tag: TAG.max, label: 'High', setting: { customWater: 40 } },
+  { tag: TAG.deepClean, label: 'Highest', setting: { customWater: 50 } },
 ];
 
 export interface Capabilities {
-  workModes: boolean;
-  waterLevels: boolean;
+  /** The work modes to offer; none on robots without them */
+  workModes: number[];
+  /** How the robot sets water, if it does */
+  water?: 'levels' | 'custom';
 }
 
+interface CleanType {
+  id: number;
+  label: string;
+  tags: number[];
+  setting: CleanSetting;
+  levels: Level[];
+}
+
+function cleanTypes({ workModes, water }: Capabilities): CleanType[] {
+  const waterLevels =
+    water === 'custom'
+      ? CUSTOM_WATER_LEVELS
+      : water === 'levels'
+        ? WATER_LEVELS
+        : [];
+
+  if (!workModes.length) {
+    const vacuum = {
+      id: 10,
+      label: 'Vacuum',
+      tags: [TAG.vacuum],
+      setting: {},
+      levels: SUCTION_LEVELS,
+    };
+
+    // With water, the robot mops whenever its mop pad is on
+    return water
+      ? [
+          { ...vacuum, setting: { mop: false } },
+          {
+            id: 20,
+            label: 'Vacuum & Mop',
+            tags: [TAG.vacuum, TAG.mop],
+            setting: { mop: true },
+            levels: waterLevels,
+          },
+        ]
+      : [vacuum];
+  }
+
+  const types: Record<number, Omit<CleanType, 'setting'>> = {
+    [WORK_MODE.vacuum]: {
+      id: 10,
+      label: 'Vacuum',
+      tags: [TAG.vacuum],
+      levels: SUCTION_LEVELS,
+    },
+    [WORK_MODE.vacuumAndMop]: {
+      id: 20,
+      label: 'Vacuum & Mop',
+      tags: [TAG.vacuum, TAG.mop],
+      levels: SUCTION_LEVELS,
+    },
+    // The app greys out suction when mopping only, and water when not mopping
+    [WORK_MODE.mop]: {
+      id: 30,
+      label: 'Mop',
+      tags: [TAG.mop],
+      levels: waterLevels,
+    },
+    [WORK_MODE.vacuumThenMop]: {
+      id: 40,
+      label: 'Vacuum then Mop',
+      tags: [TAG.vacuum, TAG.mop, TAG.vacuumThenMop],
+      levels: SUCTION_LEVELS,
+    },
+  };
+
+  return Object.entries(types)
+    .filter(([workMode]) => workModes.includes(Number(workMode)))
+    .map(([workMode, type]) => ({
+      ...type,
+      setting: { workMode: Number(workMode) },
+    }))
+    .sort((a, b) => a.id - b.id);
+}
+
+/** The clean modes for a robot: each type, then that type at each level */
 export function cleanModes(capabilities: Capabilities): CleanMode[] {
-  return [
-    ...SUCTION_MODES,
-    ...(capabilities.workModes ? WORK_MODES : []),
-    ...(capabilities.waterLevels ? WATER_MODES : []),
-  ];
+  return cleanTypes(capabilities).flatMap((type) => [
+    {
+      label: type.label,
+      mode: type.id,
+      modeTags: type.tags.map((value) => ({ value })),
+      setting: type.setting,
+    },
+    ...type.levels.map((level, index) => ({
+      label: `${type.label} · ${level.label}`,
+      mode: type.id + index + 1,
+      modeTags: [...type.tags, level.tag].map((value) => ({ value })),
+      setting: { ...type.setting, ...level.setting },
+    })),
+  ]);
 }
 
-/** The clean mode showing a setting, if one does */
-export function cleanModeOf(
+/** The work modes a robot has, from its state; none when it has none */
+export function workModesOf(workMode: number | undefined): number[] {
+  const kind = workModeKind(workMode);
+
+  if (kind === undefined) {
+    return [];
+  }
+
+  return kind === WORK_MODE.mop
+    ? [...COMMON_WORK_MODES, WORK_MODE.mop]
+    : COMMON_WORK_MODES;
+}
+
+/** The app's slider value as the level closest above it */
+const customWaterLevel = (value: number): number =>
+  CUSTOM_WATER_LEVELS.map((level) => level.setting.customWater ?? 0).find(
+    (step) => value <= step,
+  ) ?? 50;
+
+/** Whether the robot is as a clean mode would leave it */
+export function fits(setting: CleanSetting, state: RobotState): boolean {
+  return (
+    (setting.workMode === undefined ||
+      setting.workMode === workModeKind(state.workMode)) &&
+    (setting.mop === undefined || setting.mop === state.mopAttached) &&
+    (setting.suction === undefined || setting.suction === state.suction) &&
+    (setting.water === undefined || setting.water === state.water) &&
+    (setting.customWater === undefined ||
+      (state.customWater !== undefined &&
+        setting.customWater === customWaterLevel(state.customWater)))
+  );
+}
+
+/**
+ * The clean mode to show: the one last chosen while the robot still is as it
+ * left it, else the robot's type at its level, else its type alone
+ */
+export function currentCleanMode(
   modes: CleanMode[],
-  kind: CleanSetting['kind'],
-  value: number | undefined,
-): number | undefined {
-  return modes.find(
-    ({ setting }) => setting.kind === kind && setting.value === value,
-  )?.mode;
+  state: RobotState,
+  chosen?: number,
+): number {
+  const last = modes.find(({ mode }) => mode === chosen);
+
+  if (last && fits(last.setting, state)) {
+    return last.mode;
+  }
+
+  const fitting = modes.filter(({ setting }) => fits(setting, state));
+
+  return (
+    fitting.find(({ mode }) => mode % 10 !== 0)?.mode ??
+    fitting[0]?.mode ??
+    modes[0].mode
+  );
+}
+
+/**
+ * Why a clean mode can not be chosen, or nothing when it can: a robot
+ * without work modes mops exactly when its mop pad is on
+ */
+export function cleanModeRefusal(
+  setting: CleanSetting,
+  state: RobotState,
+): ModeChangeAnswer | undefined {
+  if (setting.mop === undefined || setting.mop === state.mopAttached) {
+    return undefined;
+  }
+
+  return {
+    status: MODE_CHANGE.invalidInMode,
+    statusText: setting.mop
+      ? 'Attach the mop pad to mop'
+      : 'Take off the mop pad to vacuum only',
+  };
 }
 
 // ── Operational state ────────────────────────────────────────────────────

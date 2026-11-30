@@ -45,6 +45,23 @@ describe('reduce', () => {
     ).toBe('washing');
   });
 
+  it('keeps a clean open while the robot is at the station mid-clean', () => {
+    const away = reduce(x12, 'onWorkState', {
+      robotState: { state: 'cleaning', cleanState: { type: 'auto' } },
+      stationState: { state: 'goCharging' },
+      paused: 0,
+    });
+
+    expect(away.activity).toBe('returning');
+    expect(away.inClean).toBe(true);
+    expect(
+      reduce(x12, 'onWorkState', {
+        robotState: { state: 'idle' },
+        stationState: { state: 'goCharging' },
+      }).inClean,
+    ).toBe(false);
+  });
+
   it('ignores CleanInfo on newer robots, which always say idle there', () => {
     const cleaning = { ...x12, activity: 'cleaning' as const };
 

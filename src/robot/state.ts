@@ -95,6 +95,11 @@ export interface RobotState {
   /** On the charging dock, charging or not */
   docked: boolean;
   activity: Activity;
+  /**
+   * A clean is open, even while the robot is away at the station mid-clean
+   * (to wash its mop or recharge); it then waits there to carry on
+   */
+  inClean: boolean;
   /** The kind of clean under way: auto, freeClean, spotArea ... */
   cleanType?: string;
   station: StationActivity;
@@ -106,6 +111,8 @@ export interface RobotState {
   workMode?: number;
   /** Water level 1-4, on robots that set it that way */
   water?: number;
+  /** Water flow 1-50, on robots that set it finely (X12, X1 ...) */
+  customWater?: number;
   mopAttached: boolean;
   mapId?: string;
   maps: MapInfo[];
@@ -125,6 +132,7 @@ export const initialState = (workState: boolean): RobotState => ({
   charging: false,
   docked: false,
   activity: 'idle',
+  inClean: false,
   station: 'idle',
   errors: [],
   mopAttached: false,
@@ -174,6 +182,7 @@ const REDUCERS: Record<string, Reducer> = {
 
     return {
       activity,
+      inClean: robot.state === 'cleaning',
       cleanType: robot.cleanState?.type ?? state.cleanType,
       station:
         STATION[station] ??
@@ -195,7 +204,11 @@ const REDUCERS: Record<string, Reducer> = {
       activity = clean.motionState === 'pause' ? 'paused' : 'cleaning';
     }
 
-    return { activity, cleanType: clean.content?.type ?? clean.type };
+    return {
+      activity,
+      inClean: activity === 'cleaning' || activity === 'paused',
+      cleanType: clean.content?.type ?? clean.type,
+    };
   },
 
   Error: (_, data) => ({
@@ -211,6 +224,9 @@ const REDUCERS: Record<string, Reducer> = {
   WaterInfo: (_, data) => ({
     mopAttached: data.enable === 1,
     ...(data.amount !== undefined && { water: Number(data.amount) }),
+    ...(data.customAmount !== undefined && {
+      customWater: Number(data.customAmount),
+    }),
   }),
 
   AutoEmpty: (state, data) => {

@@ -24,6 +24,9 @@ export interface Commands {
   ): Promise<RobotReply>;
 }
 
+/** Reads a robot leaves unanswered in a row before it counts as not knowing them */
+const SILENCES_FOR_UNSUPPORTED = 3;
+
 /** The robot answered a command with an error code */
 export class RobotCommandError extends Error {
   constructor(
@@ -41,7 +44,11 @@ export interface RobotProfile {
   workState: boolean;
   /** Commands the robot does not answer */
   unsupported: string[];
+  /** Absent on profiles learnt when one slow reply marked a command unknown */
+  version?: number;
 }
+
+const PROFILE_VERSION = 2;
 
 /** Ecovacs suction levels, quietest first */
 export const SUCTION = { quiet: 1000, standard: 0, max: 1, maxPlus: 2 };
@@ -110,6 +117,9 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
   private pausedByUs = false;
   /** Whether the robot has answered anything yet - until then, silence proves nothing */
   private answered = false;
+
+  /** Reads unanswered in a row, by command: one slow reply proves nothing */
+  private readonly silences = new Map<string, number>();
   private dialectKnown = false;
   private roomsKey = '';
   private refreshTimer?: NodeJS.Timeout;
@@ -133,14 +143,25 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     if (profile) {
       this.dialectKnown = true;
       this.state = initialState(profile.workState);
-      profile.unsupported.forEach((command) => this.unsupported.add(command));
+      // An older profile may hold commands that only once answered late, so
+      // ask again; only the dialect it learnt is sure
+      profile.unsupported
+        .filter(
+          (command) =>
+            profile.version === PROFILE_VERSION || command === 'getWorkState',
+        )
+        .forEach((command) => this.unsupported.add(command));
     }
   }
 
   /** What was learnt about the robot; undefined until it has answered */
   get profile(): RobotProfile | undefined {
     return this.dialectKnown
-      ? { workState: this.state.workState, unsupported: [...this.unsupported] }
+      ? {
+          workState: this.state.workState,
+          unsupported: [...this.unsupported],
+          version: PROFILE_VERSION,
+        }
       : undefined;
   }
 
@@ -185,7 +206,8 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
       this.emit('state', this.state);
     }
 
-    await this.loadRooms();
+    // Forced, as a robot does not push a room renamed in the app
+    await this.loadRooms(true);
 
     if (this.dialectKnown) {
       this.markReady();
@@ -333,17 +355,24 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     });
   }
 
-  /** Stop the clean and send the robot home */
+  /**
+   * End the clean and send the robot home, as the app's End button does: a
+   * robot already on its way home only needs the clean ended
+   */
   async endClean(): Promise<void> {
+    this.pausedByUs = false;
+
     if (this.state.workState) {
-      this.pausedByUs = false;
-      await this.send('clean_V2', { act: 'stop_and_return' });
+      const act =
+        this.state.activity === 'returning' ? 'stop' : 'stop_and_return';
+
+      await this.send('clean_V2', { act });
 
       return;
     }
 
-    await this.stop();
-    await this.goHome();
+    await this.send('clean_V2', { act: 'stop' });
+    await this.send('charge', { act: 'go' });
   }
 
   /** Change the clean queue; false when the robot keeps none */
@@ -396,7 +425,15 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     await this.send('clean_V2', { act: 'stop' });
   }
 
+  /**
+   * Send the robot home. During a clean this ends it: `charge` alone only
+   * parks the robot at the station with the clean left open
+   */
   async goHome(): Promise<void> {
+    if (this.state.inClean) {
+      return this.endClean();
+    }
+
     this.pausedByUs = false;
     await this.send('charge', { act: 'go' });
   }
@@ -411,9 +448,15 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     this.apply('WorkMode', { mode });
   }
 
-  async setWater(amount: number): Promise<void> {
-    await this.send('setWaterInfo', { amount });
-    this.apply('WaterInfo', { amount, enable: this.state.mopAttached ? 1 : 0 });
+  /** Set the water as a level 1-4, or as the app's 1-50 flow */
+  async setWater(
+    water: { amount: number } | { customAmount: number },
+  ): Promise<void> {
+    await this.send('setWaterInfo', water);
+    this.apply('WaterInfo', {
+      ...water,
+      enable: this.state.mopAttached ? 1 : 0,
+    });
   }
 
   /** Play the robot's 'I am here' sound */
@@ -475,6 +518,7 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
       const reply = await this.cloud.command(this.device, command, data);
 
       this.answered = true;
+      this.silences.delete(command);
 
       if (reply.code === UNSUPPORTED) {
         this.unsupported.add(command);
@@ -492,8 +536,18 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     } catch (err) {
       if (err instanceof Error && err.name === 'TimeoutError') {
         // Older robots stay silent on commands they do not know. One that is
-        // simply offline is caught by refresh() getting no answers at all
-        if (this.answered && this.state.online && command !== 'getWorkState') {
+        // simply offline is caught by refresh() getting no answers at all,
+        // and one slow to answer by asking again
+        const silences = (this.silences.get(command) ?? 0) + 1;
+
+        this.silences.set(command, silences);
+
+        if (
+          silences >= SILENCES_FOR_UNSUPPORTED &&
+          this.answered &&
+          this.state.online &&
+          command !== 'getWorkState'
+        ) {
           this.unsupported.add(command);
         }
       } else {
@@ -568,20 +622,37 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
       return;
     }
 
-    this.roomsKey = key;
     const rooms: Room[] = [];
     const furniture: Furniture[] = [];
 
     for (const id of ids) {
-      rooms.push(...(await this.readRooms(id)));
-      furniture.push(...(await this.readFurniture(id)));
+      const mapRooms = await this.readRooms(id);
+      const mapFurniture = await this.readFurniture(id);
+
+      // Keep what Home shows rather than drop rooms over one lost reply
+      if (!mapRooms || !mapFurniture) {
+        return;
+      }
+
+      rooms.push(...mapRooms);
+      furniture.push(...mapFurniture);
+    }
+
+    this.roomsKey = key;
+
+    if (
+      JSON.stringify([rooms, furniture]) ===
+      JSON.stringify([this.state.rooms, this.state.furniture])
+    ) {
+      return;
     }
 
     this.state = { ...this.state, rooms, furniture };
     this.emit('state', this.state);
   }
 
-  private async readRooms(mapId: string): Promise<Room[]> {
+  /** A map's rooms; undefined when the robot did not answer */
+  private async readRooms(mapId: string): Promise<Room[] | undefined> {
     for (const command of ['getMapSet_V2', 'getMapSet']) {
       if (!this.supports(command)) {
         continue;
@@ -598,20 +669,30 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
           return [];
         }
       }
+
+      // Still supported after asking: the robot did not answer
+      if (this.supports(command)) {
+        return undefined;
+      }
     }
 
     return [];
   }
 
-  private async readFurniture(mapId: string): Promise<Furniture[]> {
+  /** A map's furniture; undefined when the robot did not answer */
+  private async readFurniture(mapId: string): Promise<Furniture[] | undefined> {
     if (!this.supports('getFurnitureInfo_V2')) {
       return [];
     }
 
     const data = await this.read('getFurnitureInfo_V2', { mid: mapId });
 
+    if (data === undefined) {
+      return this.supports('getFurnitureInfo_V2') ? undefined : [];
+    }
+
     try {
-      return data === undefined ? [] : parseFurniture(mapId, data);
+      return parseFurniture(mapId, data);
     } catch (err) {
       this.log.warn(`Could not read the furniture: ${err}`);
 
@@ -625,7 +706,13 @@ export class Robot extends EventEmitter<{ state: [RobotState] }> {
     this.refreshTimer = setTimeout(() => {
       const dialect = this.state.workState ? 'getWorkState' : 'getCleanInfo_V2';
 
-      for (const command of [dialect, 'getChargeState', 'getSpeed']) {
+      for (const command of [
+        dialect,
+        'getChargeState',
+        'getSpeed',
+        'getWorkMode',
+        'getWaterInfo',
+      ]) {
         if (this.supports(command)) {
           void this.read(command);
         }

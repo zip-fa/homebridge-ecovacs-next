@@ -5,20 +5,21 @@ import type { Robot } from '../robot/robot.js';
 import type { Furniture, Room, RobotState } from '../robot/state.js';
 import { robotUuid } from '../account/account.js';
 import { brief } from '../log.js';
-import { isUnfinished, SUCTION } from '../robot/robot.js';
+import { isUnfinished } from '../robot/robot.js';
 
 import { answersCommands, answerWithin } from './answer.js';
-import type { CleanSetting } from './matter-model.js';
 import type { ModeChangeAnswer } from './matter-model.js';
 import {
   AREA_STATUS,
   areaIdOf,
   areaOfTask,
-  cleanModeOf,
+  cleanModeRefusal,
   cleanModes,
   countdownTime,
+  currentCleanMode,
   currentRooms,
   estimatedEndTime,
+  fits,
   furnitureAreaIdOf,
   operationalError,
   operationalState,
@@ -33,6 +34,8 @@ import {
   runModeRefusal,
   runModes,
   serviceArea,
+  workModeKind,
+  workModesOf,
 } from './matter-model.js';
 
 type Clusters = Record<string, Record<string, unknown>>;
@@ -43,9 +46,12 @@ type Handler = (...args: unknown[]) => unknown;
  *
  * - rvcRunMode: Idle, Cleaning, and Mapping (a clean of the whole home, which
  *   is how Ecovacs robots build a map)
- * - rvcCleanMode: suction for every robot; vacuum / mop work modes where the
- *   robot has them, else four water levels where it has those. Changeable
- *   mid-clean
+ * - rvcCleanMode: the type of clean (vacuum, vacuum and mop, mop, vacuum
+ *   then mop: the robot's work mode, or on robots without one whether the
+ *   mop pad is on), alone or at a level: suction, or water when mopping
+ *   only or on robots that mop by their pad. The current mode is the
+ *   robot's own, so a type changed in the app shows. Changeable mid-clean,
+ *   as in the app
  * - rvcOperationalState: pause, resume, go home; station work (emptying, mop
  *   washing; drying shows as docked or charging, so Home still offers Start)
  *   and charging, and every fault the robot reports
@@ -80,8 +86,8 @@ export class MatterRobot {
   private readonly skipped = new Set<number>();
   private currentArea: number | null = null;
   private mapping = false;
-  /** The clean setting last chosen, which the clean mode shows */
-  private cleanKind: CleanSetting['kind'] = 'suction';
+  /** The clean mode last chosen, shown while the robot stays as it left it */
+  private chosenCleanMode?: number;
   /** Whether Homebridge passes a handler's answer on to the controller */
   private readonly answers: boolean;
 
@@ -147,8 +153,13 @@ export class MatterRobot {
         },
         rvcCleanMode: {
           changeToMode: ({ newMode }) =>
-            this.run('change the clean mode', () =>
-              this.changeCleanMode(newMode),
+            this.refuseOr(
+              this.cleanModeRefusal(newMode),
+              (answer: ModeChangeAnswer) => answer.statusText,
+              () =>
+                this.run('change the clean mode', () =>
+                  this.changeCleanMode(newMode),
+                ),
             ),
         },
         rvcOperationalState: {
@@ -234,7 +245,9 @@ export class MatterRobot {
     if (mode === RUN_MODE.idle) {
       this.mapping = false;
 
-      return busy ? this.robot.stop() : undefined;
+      // As the app's End button: the clean ends and the robot goes home,
+      // rather than sitting where it stopped
+      return this.robot.state.inClean ? this.robot.endClean() : undefined;
     }
 
     if (busy) {
@@ -283,6 +296,16 @@ export class MatterRobot {
     return this.robot.clean(rooms, furniture);
   }
 
+  private cleanModeRefusal(mode: number): ModeChangeAnswer | undefined {
+    const setting = this.modes().find((m) => m.mode === mode)?.setting;
+
+    return setting && cleanModeRefusal(setting, this.robot.state);
+  }
+
+  /**
+   * Set what the clean mode names, each with its own command as the app
+   * does, and only what differs: a plain type leaves the level as it is
+   */
   private async changeCleanMode(mode: number): Promise<void> {
     const setting = this.modes().find((m) => m.mode === mode)?.setting;
 
@@ -290,15 +313,33 @@ export class MatterRobot {
       throw new this.matter.status.ConstraintError(`No clean mode ${mode}`);
     }
 
-    this.cleanKind = setting.kind;
+    const { robot } = this;
 
-    switch (setting.kind) {
-      case 'suction':
-        return this.robot.setSuction(setting.value);
-      case 'workMode':
-        return this.robot.setWorkMode(setting.value);
-      default:
-        return this.robot.setWater(setting.value);
+    this.chosenCleanMode = mode;
+
+    if (
+      setting.workMode !== undefined &&
+      setting.workMode !== workModeKind(robot.state.workMode)
+    ) {
+      await robot.setWorkMode(setting.workMode);
+    }
+
+    if (
+      setting.suction !== undefined &&
+      setting.suction !== robot.state.suction
+    ) {
+      await robot.setSuction(setting.suction);
+    }
+
+    if (setting.water !== undefined && setting.water !== robot.state.water) {
+      await robot.setWater({ amount: setting.water });
+    }
+
+    if (
+      setting.customWater !== undefined &&
+      !fits({ customWater: setting.customWater }, robot.state)
+    ) {
+      await robot.setWater({ customAmount: setting.customWater });
     }
   }
 
@@ -517,24 +558,21 @@ export class MatterRobot {
     const { state } = this.robot;
 
     return cleanModes({
-      workModes:
-        this.robot.supports('getWorkMode') && state.workMode !== undefined,
-      waterLevels: !state.workState && state.water !== undefined,
+      workModes: this.robot.supports('getWorkMode')
+        ? workModesOf(state.workMode)
+        : [],
+      water:
+        state.customWater !== undefined
+          ? 'custom'
+          : state.water !== undefined
+            ? 'levels'
+            : undefined,
     });
   }
 
   /** Every cluster's live attributes for a state */
   private clusters(state: RobotState): Clusters {
     const modes = this.modes();
-    const values: Record<CleanSetting['kind'], number | undefined> = {
-      suction: state.suction,
-      workMode: state.workMode,
-      water: state.water,
-    };
-    const cleanMode =
-      cleanModeOf(modes, this.cleanKind, values[this.cleanKind]) ??
-      cleanModeOf(modes, 'suction', state.suction) ??
-      cleanModeOf(modes, 'suction', SUCTION.standard);
     const running = isRunning(state);
     const queued = running ? queueProgress(state) : [];
 
@@ -546,7 +584,7 @@ export class MatterRobot {
           mode,
           modeTags,
         })),
-        currentMode: cleanMode,
+        currentMode: currentCleanMode(modes, state, this.chosenCleanMode),
       },
       rvcOperationalState: {
         operationalState: operationalState(state),

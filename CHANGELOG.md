@@ -2,6 +2,28 @@
 
 All notable changes to `homebridge-ecovacs-next` (and, before the fork, `@homebridge-plugins/homebridge-ecovacs`) will be documented in this file.
 
+## v9.1.0 (2026-11-30)
+
+### Changed
+
+- feat(matter): the clean modes are rebuilt to match the Ecovacs app. Home builds its controls from
+  the mode tags, so each mode now carries its type (Vacuum, Vacuum & Mop, Vacuum then Mop, and Mop
+  where the robot can mop only) and a level: suction, or water when mopping only. The current mode
+  is the robot's real one, so choosing Vacuum while the robot was set to vacuum and mop now really
+  switches it to vacuuming only. Each setting is sent with its own command, as the app does, and
+  only when it differs. Water on X1/X12-class robots uses the app's 1-50 flow. On robots without
+  work modes (T8, T9, N8) the mop pad decides: a type that contradicts it is refused with a reason.
+  **Re-pair the robots in Home**, as Home reads the mode list only when pairing
+- fix: Send to dock and Idle end the clean, as the app's End button does (`stop_and_return`),
+  instead of leaving the robot paused at the station
+- fix: room names changed in the app reach Home at the next refresh (within 5 minutes)
+
+### Fixed
+
+- fix: one slow reply no longer marks a command as unsupported for good; it takes three in a row.
+  Profiles learnt before this are checked again once, which brings back the clean queue and progress
+  on robots that lost them
+
 ## v9.0.3 (2026-11-30)
 
 ### Fixed
