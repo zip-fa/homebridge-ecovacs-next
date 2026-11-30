@@ -2,6 +2,39 @@
 
 All notable changes to `homebridge-ecovacs-next` (and, before the fork, `@homebridge-plugins/homebridge-ecovacs`) will be documented in this file.
 
+## v9.0.0 (2026-11-30)
+
+A ground-up rewrite. Pair each robot in Home again after updating.
+
+### Changed
+
+- feat: talk to the Ecovacs cloud directly, with no third-party runtime dependencies (`ecovacs-deebot`
+  and its dependencies are gone)
+- feat(matter): every Robotic Vacuum Cleaner cluster: run modes with mapping, suction / work mode /
+  water level clean modes, station states and named faults, rooms of every saved map with the current
+  room and progress, battery, identify
+- feat(matter): skip an area mid-clean, as the app does; add or remove areas mid-clean without
+  starting over; per-area progress with the time each took, and an estimated end time and countdown,
+  from the robot's clean queue
+- feat(matter): a command the robot can not take is refused with the reason (dust bin full, stuck,
+  battery low, not cleaning…) on Homebridge 2.5.1 and later
+- feat(matter): furniture marked on the map (dining table, sofa, bed…) as landmark areas to clean
+  around
+- feat(matter): the same features on older robots such as the T8+, through their legacy commands;
+  there, skipping starts the clean again with the areas left
+- breaking: Node 24 or 26 is required
+- feat: keep the sign-in between restarts, so Ecovacs emails a code only once
+- feat: commands answer Home within seconds even when the Ecovacs cloud is slow; the MQTT connection
+  is dropped and reopened when it goes silent, and a failing session renewal is not retried with the
+  password on every command
+- feat: remember what each robot supports, so it is ready at once after a restart
+- feat(ui): a new settings page: sign in with the emailed code, see each robot, pair it with a QR
+  code, hide it, reset its pairing; light and dark
+- feat(hap): without Matter, a Clean switch, a Go Charge switch and the battery
+- breaking: the Eve extras, the motion and humidity sensors, numbered predefined areas and the
+  per-device options of earlier versions are gone; rooms come from the robot's map instead
+- breaking: robots that only speak XMPP are no longer supported
+
 ## v8.4.1 (2026-11-22)
 
 ### Changed

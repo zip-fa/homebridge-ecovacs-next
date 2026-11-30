@@ -5,106 +5,133 @@ repository.
 
 ## Commands
 
-- `npm run build` — `rimraf ./dist && tsc && npm run plugin-ui`. The `plugin-ui` step copies
-  `src/homebridge-ui/` into `dist/`; if you only run `tsc`, the custom UI server (a plain `.js`
-  file) won't end up in `dist` and the plugin will load without it.
-- `npm run lint` — ESLint with `--max-warnings=0`. CI fails on any warning. `npm run lint:fix` to
-  autofix.
-- `npm run format` — Prettier over the whole repo; `npm run format:check` verifies it (run by CI and
-  `prepublishOnly`).
-- `npm start` — runs `homebridge -U ./test/hbConfig -D`. The `./test/hbConfig` directory is
-  gitignored; create it locally with a `config.json` containing your Ecovacs credentials before
-  running.
-- `npm run watch` — `npm link` + `nodemon`, which re-runs `tsc`, copies the UI, and restarts
-  homebridge in debug mode on `src/**/*.ts` changes.
-- `npm run prepublishOnly` — runs format check, lint, then build; runs automatically on publish.
-- `npm test` — vitest. CI (`.github/workflows/release.yml`) runs format check and lint.
+- `npm run build`: `rimraf ./dist && tsc && npm run plugin-ui`. The `plugin-ui` step copies
+  `src/homebridge-ui/` (plain JS and HTML, not compiled) into `dist/`. If you run only `tsc`, the
+  settings page is missing from `dist`.
+- `npm test`: vitest. Tests sit next to their sources as `*.test.ts`.
+- `npm run lint`: ESLint with `--max-warnings=0`, so any warning fails CI. `npm run lint:fix`
+  autofixes.
+- `npm run format` / `npm run format:check`: Prettier over the repo.
+- `npm start`: `homebridge -U ./test/hbConfig -D`. `./test/hbConfig` is gitignored, so create it
+  with a `config.json` that holds your credentials.
+- `npm run watch`: `npm link` and nodemon, which rebuilds and restarts Homebridge on changes in
+  `src`.
+- `npm run prepublishOnly`: format check, lint, build. It runs automatically on publish. The
+  published files come from the `files` allowlist in `package.json` (there is no `.npmignore`).
 
 ## Architecture
 
-This is a Homebridge dynamic platform plugin (`platform: "Deebot"`, name
-`@homebridge-plugins/homebridge-ecovacs`) that bridges Ecovacs/Yeedi cloud-connected vacuums into
-HomeKit. There are **two parallel device representations** that the platform selects between at
-runtime in `pluginSetup`:
+A Homebridge 2 dynamic platform plugin (`platform: "Deebot"`, package `homebridge-ecovacs-next`). It
+shows Ecovacs and yeedi robot vacuums as Matter robot vacuums, or as HomeKit switches when Matter is
+off. It has **no runtime dependencies** apart from `@homebridge/plugin-ui-utils` for the settings
+page. The Ecovacs cloud client, MQTT, QR codes and all the rest are written here on Node built-ins.
+Only robots that speak the JSON protocol over MQTT are supported, not XMPP ones.
 
-1. **Legacy HAP path** (`platform.ts > initialiseDevice`) — exposes each vacuum as a HAP accessory
-   built from primitive Switch / MotionSensor / Battery services (`Clean`, `Go Charge`,
-   `Air Drying`, optional `Attention` motion sensor, optional `Battery Level` humidity, custom Eve
-   characteristics `MaxSpeed` / `PredefinedArea` / `TrueDetect` defined in `utils/custom-chars.ts`).
-   State is driven by event listeners on the vacbot `control` object (`CleanReport`, `ChargeState`,
-   `BatteryInfo`, `CleanSpeed`, etc.) routed through `external*Update` methods. User-initiated
-   changes flow through `internal*Update` methods which call `accessory.control.run(...)`.
-2. **Matter path** (`devices/EcovacsRoboticVacuumAccessory.ts` + `devices/BaseMatterAccessory.ts`) —
-   exposes each vacuum as a native Matter `RoboticVacuumCleaner` device with `rvcRunMode`,
-   `rvcCleanMode`, `rvcOperationalState`, `serviceArea`, and `powerSource` clusters. The header
-   comment in `EcovacsRoboticVacuumAccessory.ts` documents the cluster ↔ Ecovacs event mapping and
-   is the canonical reference when adding/changing Matter behaviour.
+The layers depend downward only:
 
-The selector is `this.api.isMatterEnabled?.()` inside `initialiseDevice`: when true the device is
-built via `initialiseMatterOnlyDevice` and any prior HAP accessory for that DID is unregistered to
-avoid duplicates; otherwise the legacy HAP path runs. After all devices are loaded, `pluginSetup`
-registers all accumulated Matter accessories in one call (`api.matter.registerPlatformAccessories`)
-and then calls `markRegistered()` on each.
+1. **`src/ecovacs/`**: the cloud protocol, with no Homebridge in it.
+    - `brand.ts`: Ecovacs and yeedi app constants, and the regional hosts for each country.
+    - `signing.ts`: the request signatures (md5 over sorted params plus the app key/secret).
+    - `auth.ts`: the 3.x app login. Password login, then an emailed risk-check code (`CodeNeeded`
+      flow), then auth code, then the user session.
+    - `cloud.ts`: the device list and `command()` through `iot/devmanager.do`. `UNSUPPORTED` marks
+      "rcp not support" replies.
+    - `mqtt.ts`: a minimal MQTT 3.1.1 client over TLS, which handles connect, subscribe, receive,
+      keepalive and reconnect. A connect that stalls for 30 s, or silence for 1.5 × keepalive, drops
+      the socket so the reconnect starts. Backoff resets only after a connection held 60 s.
+    - `http.ts`: fetch wrapper plus `Json`. One 15 s deadline covers a call and its 502 retries. Use
+      `Json` for untyped cloud replies, never `any`.
+    - `installation.ts`: `uuidFrom(text)`, which gives the same UUIDs as HAP's `uuid.generate`.
+    - `errors.ts`: typed cloud errors (bad password, bad code, and so on).
+2. **`src/account/`**: one signed-in account.
+    - `sign-in.ts`: `signIn()` reuses the stored session, or logs in and stores it. It throws
+      `CodeNeeded` when Ecovacs emails a code, and rate-limits re-asking so a restart loop does not
+      flood the inbox. The settings UI server calls it too.
+    - `store.ts`: `Store` keeps `<storage>/ecovacs-next/account.json` (`STORE_DIR` in
+      `settings.ts`), written mode 0600 and serialised. It holds the session, the pending risk
+      check, each robot's learnt `RobotProfile`, and a `DeviceSnapshot` list for the UI.
+    - `account.ts`: `Account.connect()` signs in, lists devices, opens MQTT, and builds a `Robot`
+      for each device. It routes pushes to robots, does a full refresh every 5 minutes, renews the
+      session a day before it expires (after a failed renewal, commands fail fast for 15 minutes
+      instead of each signing in with the password), and writes the UI snapshots. `robotUuid(did)`
+      is the Matter accessory UUID.
+3. **`src/robot/`**: one robot, with no Homebridge in it.
+    - `state.ts`: `RobotState` plus a pure `reduce(state, event, data)`. It covers both dialects:
+      **WorkState** robots (X1/X2/X12/T20+, where the robot and station state arrive in one message)
+      and **CleanInfo_V2** robots (T8/T9/N8, where activity comes from cleanInfo and pause from
+      motion state). `parseRooms` decodes the map room lists, `parseFurniture` the furniture
+      outlines, and `parseQueue` the clean queue (base64 zstd JSON; task status in `TASK`). Only
+      WorkState robots have the queue, progress and furniture.
+    - `robot.ts`: `Robot` is an EventEmitter (`'state'`) with typed commands: clean (all, or rooms
+      and furniture: freeClean `1,<room>;` / `2,<fid>;`), skip (`cleanTaskAction` delete; the last
+      task ends the clean via `endClean`), `addToClean` / `dropFromClean` (queue insert / delete
+      mid-clean; an insert must copy the running task's `kind` — `type` and `sub_type_*` — or the
+      robot acks and drops it), pause, resume, stop, charge, suction, work mode, water level,
+      locate. It polls the queue, progress and position every 20 s while cleaning, as these are not
+      pushed. It learns a `RobotProfile` (`workState` dialect, unsupported commands) on first
+      contact and persists it through the account, so later starts skip the probing. `ready`
+      resolves once the first full state is in. Concurrent `refresh()` calls share one read.
+4. **`src/accessories/`**: the Homebridge faces of a `Robot`.
+    - `matter-model.ts`: pure functions from `RobotState` to the Matter RVC cluster values (run
+      modes, clean modes, operational state and errors, service areas with furniture landmarks,
+      queue progress, the estimated end time and `countdownTime`, power source, and the refusals
+      `runModeRefusal` / `resumeRefusal` with Matter's status codes). Area IDs: map × 1000 + room,
+      and map × 1000 + 500 + furniture. These are unit-tested. Change Matter behaviour here first.
+    - `matter.ts`: `MatterRobot` builds the `RoboticVacuumCleaner` accessory, handles cluster
+      commands, and pushes only changed cluster values. Updates before `markRegistered()` are held
+      back, because robot events arrive before `registerPlatformAccessories` resolves. The header
+      comment is the canonical cluster ↔ Ecovacs mapping. `selectAreas` mid-clean changes the clean
+      under way. `refuseOr` refuses a command before any cloud call: it returns Matter's answer
+      (status and reason) on Homebridge 2.5.1+, which passes it to the controller, and throws
+      `InvalidInState` on older versions, which ignore a handler's return value and would take the
+      command as done.
+    - `answer.ts`: `answerWithin` answers a Matter or HAP command within 8 s, as controllers time
+      out near 10 s and one cloud call may take 15 s. A later failure is only logged.
+      `answersCommands(version)` tells whether Homebridge passes a handler's answer on.
+    - `hap.ts`: `HapRobot` adds a Clean switch, a Go Charge switch and a battery. Its accessory UUID
+      is `uuid.generate(did)`, as before the rewrite.
+5. **`src/platform.ts`**: reads config, builds the `Account`, and filters robots hidden with
+   `devices[].ignoreDevice`. If `api.matter` exists it waits up to 20 s for each robot's `ready`,
+   registers them all as Matter accessories, and unregisters cached HAP ones. Otherwise it goes the
+   HAP route. A failed sign-in retries after 5 minutes. `CodeNeeded` only logs, because the user
+   must enter the code.
 
-### BaseMatterAccessory pre-registration queue
+### Settings UI (`src/homebridge-ui/`)
 
-`BaseMatterAccessory.updateState` queues cluster updates if the accessory has not yet been
-registered with the Matter server. `markRegistered()` flushes the queue. This matters because the
-Ecovacs `control` object emits state events as soon as `connect()` is called — well before
-`registerPlatformAccessories` resolves. Don't try to push state directly to
-`api.matter.updateAccessoryState` from device code; always go through `updateState`.
+- `server.js` is plain ESM, not compiled. It imports the compiled `../account/*.js` and
+  `../settings.js` from `dist`, so those paths must stay put. Its endpoints:
+    - `/status {email}`: returns `signedIn`, `codePending`, and the snapshot devices, each with
+      `matter: {qrCode, manualPairingCode, commissioned} | null`.
+    - `/sign-in {useYeedi, countryCode, username, password, code?}`: returns `{signedIn}` or
+      `{codeNeeded: true}`.
+    - `/sign-out`: deletes `account.json`.
+    - `/reset-pairing {uuid}`: deletes the robot's Matter storage directory.
+- The pairing data is read from `<storage>/matter/<ID>/commissioning.json`. `ID` is the first 12 hex
+  characters of `sha1(uuid)`, uppercased, which is Homebridge's `ExternalMatterAccessoryPublisher`
+  naming. If `robotUuid` ever changes, this must still match, or reset removes the wrong directory.
+- `public/index.html` is the whole page: shadcn/zinc-style CSS scoped under `#ec`, with light and
+  dark themes from `homebridge.userCurrentLightingMode()`. It has three tabs (Robots, Account,
+  Settings), and Settings shows the schema form. The tabs are hidden while signed out.
+- `public/qr.js` is a dependency-free QR encoder (byte mode, level M, versions 1–10). It renders the
+  Matter `MT:` payload as SVG. It was checked against segno module-for-module.
 
-### Plugin UI server
+### Config
 
-`src/homebridge-ui/server.js` is a plain JS module (not TypeScript, not bundled) consumed at runtime
-by the Homebridge UI. It reads commissioning data straight from the homebridge storage
-`matter/<advertiseAddress>/` directories, reproducing Homebridge's
-`ExternalMatterAccessoryPublisher` storage-dir hashing (`sha1(uuid)` → MAC bytes → uppercase hex).
-If you change how UUIDs are generated for Matter accessories, this hashing must continue to match or
-`/resetMatterDevice` will wipe the wrong directory.
-
-### Config parsing
-
-`platform.ts > applyUserConfig` is a large hand-written switch over user-supplied keys. Per-device
-config supports up to 15 numbered area entries (`areaType1`–`areaType15`, `spotAreaIDs1`–`15`,
-`customAreaCoordinates1`–`15`, `areaNote*`). Defaults live in `utils/constants.ts`; the file is
-shallow-copied into `this.config` and per-device `this.deviceConf[id]` so don't store mutable shared
-state on those defaults. The `config.schema.json` at the repo root defines the Homebridge UI form
-and must stay in sync with `config.ts` types.
-
-### Debug mode
-
-The platform sets `this.isBeta = process.argv.includes('-D')`. When `-D` is passed (this is what
-`npm start` and `npm run watch` do via the homebridge `-D` flag), `log.debug` and `log.debugWarn`
-are aliased to the regular log so debug output is visible. In normal mode they're `() => {}` no-ops.
-Per-accessory `accessory.logDebug` follows the same pattern.
-
-### `ecovacs-deebot` patch
-
-`patches/ecovacs-deebot+0.9.6-beta.12.patch` (applied via `patch-package` in `postinstall`) silences
-the upstream `logEvent` unless `NODE_ENV` is `development` or `dev`. Without this, the Ecovacs
-library prints every event to stdout. If you bump the `ecovacs-deebot` version, the patch will need
-to be re-generated against the new tarball.
+`src/config.ts` types the platform block: `username`, `password`, `countryCode`, `useYeedi`,
+`verificationCode`, and `devices[]` (`deviceId`, `ignoreDevice`). `config.schema.json` is the UI
+form and must stay in sync with it.
 
 ## Conventions
 
-- TypeScript ESM (`"type": "module"`, `module: "nodenext"`). Use `.js` extensions in relative
-  imports (e.g. `from './settings.js'`) — required by Node's ESM resolver even though the source
-  files are `.ts`.
-- Lint and format rules are ported from the sibling `../jabka` project (`eslint.config.mjs`,
-  `prettier.config.mjs`). ESLint 9 flat config with typescript-eslint (type-aware via
-  `tsconfig.eslint.json`, which also covers the test files), `eslint-plugin-import`,
-  `eslint-plugin-jsonc`, and `eslint-config-prettier` last so Prettier owns all formatting.
-- Prettier: semicolons, single quotes, trailing commas, 80 columns for TS/JS, 120 for JSON/YAML,
-  Markdown prose wrapped.
-- Key lint rules: `import/order` (builtin → external → internal → parent/sibling/index, blank line
-  between groups); `consistent-type-imports` with separate `import type` lines; explicit `public` /
-  `private` on class properties and parameter properties, none on methods; blank line before every
-  `return` and `if`, after every block and after declaration groups; `no-else-return`;
-  `no-explicit-any` is a warning, so it fails CI — use `Json` from `src/ecovacs/http.ts` for untyped
-  cloud replies.
-- `noImplicitAny: false` and `useUnknownInCatchVariables: false` in `tsconfig.json` — the legacy HAP
-  path uses a lot of `any` (especially around `accessory.control` which is the upstream vacbot
-  object with no types). Don't fight this in legacy code; new Matter code uses proper types from
-  `homebridge`.
-- Supported Node: `^22.12.0 || ^24.0.0`. Homebridge peer: `^2.0.0`.
+- TypeScript ESM (`module: "nodenext"`). Relative imports use `.js` extensions.
+- ESLint 9 flat config with type-aware typescript-eslint, `import/order` (builtin → external →
+  internal → parent/sibling, with blank lines between groups), separate `import type` lines,
+  explicit `public`/`private` on properties but not on methods, blank lines around `return`/`if` and
+  blocks, and `no-else-return`. Prettier owns formatting: single quotes, trailing commas, 80
+  columns.
+- Keep it simple and DRY. Protocol knowledge belongs in `ecovacs/` or `robot/state.ts`, Matter
+  numbers belong in `matter-model.ts`, and Homebridge glue stays thin.
+- Comments say _why_ in plain words. Each module opens with a doc comment on what it is.
+- Do not add runtime dependencies.
+- Supported Node: `^24.0.0 || ^26.0.0` (zstd map data needs zlib.zstdDecompressSync). Homebridge
+  peer: `^2.0.0`.

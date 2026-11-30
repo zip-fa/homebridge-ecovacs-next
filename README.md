@@ -1,88 +1,120 @@
 <p align="center">
-   <a href="https://github.com/homebridge-plugins/homebridge-ecovacs"><img alt="homebridge-ecovacs" src="https://raw.githubusercontent.com/homebridge-plugins/homebridge-ecovacs/latest/branding/Homebridge_x_Ecovacs.png" width="600px"></a>
+   <img alt="homebridge-ecovacs-next" src="https://raw.githubusercontent.com/zip-fa/homebridge-ecovacs-next/latest/branding/Homebridge_x_Ecovacs.png" width="600px">
 </p>
 <span align="center">
 
 ## homebridge-ecovacs-next
 
-Homebridge plugin to integrate Ecovacs Deebot or Yeedi devices into HomeKit, with full Matter robot
-vacuum support
+Ecovacs Deebot and Yeedi robot vacuums in Apple Home, as native Matter robot vacuums
 
 [![npm](https://img.shields.io/npm/v/homebridge-ecovacs-next/latest?label=latest)](https://www.npmjs.com/package/homebridge-ecovacs-next)
 [![npm](https://img.shields.io/npm/dt/homebridge-ecovacs-next)](https://www.npmjs.com/package/homebridge-ecovacs-next)
-[![Discord](https://img.shields.io/discord/432663330281226270?color=728ED5&logo=discord&label=hb-discord)](https://discord.com/channels/432663330281226270/742733745743855627)
 
 </span>
 
-### About this fork
+### What you get
 
-`homebridge-ecovacs-next` is a fork of
-[`@homebridge-plugins/homebridge-ecovacs`](https://github.com/homebridge-plugins/homebridge-ecovacs)
-that fills in the Matter robot vacuum features the original leaves out (mop / vacuum-and-mop clean
-modes, Matter error states, station states, current room and progress, identify). It keeps the
-`Deebot` platform name, so an existing config works unchanged.
+On Homebridge 2 with Matter turned on, each robot joins Apple Home (or any Matter controller) as a
+**robot vacuum**:
 
-Install it in place of the original - both register the `Deebot` platform, so only one can be
-installed at a time:
+| In Home              | From the robot                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| Start, stop, go home | Clean the whole home, or only the rooms you pick; stop; return to the dock            |
+| Pause and resume     | Mid-clean                                                                             |
+| Rooms                | Every room of every saved map, named as in the app, with the room it is in now        |
+| Floors               | Each saved map is a floor, named as in the app                                        |
+| Furniture            | Furniture marked on the map (dining table, sofa, bed…) to clean around                |
+| Progress             | Which areas are done, being cleaned, skipped or still to come, and how long each took |
+| Time left            | When the clean should end, and the minutes left                                       |
+| Skip                 | Skip the room being cleaned, or one still to come, and carry on with the rest         |
+| Change rooms         | Add or remove rooms and furniture mid-clean, without starting over                    |
+| Clean modes          | Quiet, Standard, Max, Max+ suction; Vacuum / Mop / Vacuum & mop where supported       |
+| Mopping              | Four water levels on robots without the newer clean modes                             |
+| Mapping              | A whole-home clean that builds a map, for a robot without one                         |
+| Status               | Cleaning, returning, charging, docked, emptying the dust bin, washing the mop         |
+| Faults               | Stuck, brush or wheel jammed, bin or tank missing or full, and the rest, by name      |
+| Refusals             | A clean the robot can not start is refused with the reason, such as a full dust bin\* |
+| Battery              | Level, low, charging and full                                                         |
+| Identify             | The robot says where it is                                                            |
+
+\* On Homebridge 2.5.1 and later; earlier versions report only that the command failed. Whether the
+reason shows depends on the Home app.
+
+Without Matter, each robot is a HomeKit accessory with a **Clean** switch (on to clean or resume,
+off to pause), a **Go Charge** switch and its **battery**.
+
+Robots that speak Ecovacs' JSON protocol over MQTT are supported, which is most X, T and N series
+robots from about 2019 on. It is tested with an X12 OmniCyclone and a T8+. Robots that only speak
+the older XMPP protocol are not supported.
+
+### Install
+
+Requires [Node](https://nodejs.org) 24 or 26, and [Homebridge](https://homebridge.io) 2.0 or later.
+Search for **homebridge-ecovacs-next** in the Homebridge UI, or:
 
 ```sh
-npm uninstall -g @homebridge-plugins/homebridge-ecovacs   # or remove it in the Homebridge UI
 npm install -g homebridge-ecovacs-next
 ```
 
-Changing plugin package means Homebridge treats the robots as new accessories, so pair them again in
-the Home app.
+It replaces `@homebridge-plugins/homebridge-ecovacs`: both register the `Deebot` platform, so remove
+that one first. The settings keep working, but each robot must be paired in Home again.
 
-### Plugin Information
+### Set up
 
-- This plugin allows you to view and control your Ecovacs or Yeedi devices within HomeKit. The
-  plugin:
-    - requires your Ecovacs or Yeedi credentials to function
-    - uses a cloud-based connection (i.e. requires the internet)
-    - supports Matter: on Homebridge v2 with Matter enabled, each vacuum is added as a Matter robot
-      vacuum instead, with run and clean modes, room cleaning, pause, resume, go home and battery
-      level - the HomeKit-only extras (the Eve buttons and extra sensors) are not created
+1. Open the plugin's settings in the Homebridge UI and sign in with the email, password and country
+   of your Ecovacs Home (or Yeedi) app account.
+2. The first time, Ecovacs emails a sign-in code. Enter it in the settings page. It is needed once,
+   not on every restart.
+3. Restart Homebridge. Each robot shows up in the settings page with its Matter pairing code: in the
+   Home app, tap **+**, **Add Accessory**, and scan it. Each robot pairs on its own, not through the
+   Homebridge bridge.
 
-### Prerequisites
+The settings page can also hide a robot from Home and reset a robot's pairing.
 
-- To use this plugin, you will need to already have:
-    - [Node](https://nodejs.org): latest version of `v22`, `v24` or `v26` - any other major version
-      is not supported.
-    - [Homebridge](https://homebridge.io): `v2.0` or above - refer to link for more information and
-      installation instructions.
+<details>
+<summary>Config without the settings page</summary>
 
-### Setup
+```json
+{
+    "platform": "Deebot",
+    "name": "Ecovacs",
+    "countryCode": "GB",
+    "username": "you@example.com",
+    "password": "…",
+    "verificationCode": "123456",
+    "useYeedi": false,
+    "devices": [{ "deviceId": "…", "ignoreDevice": true }]
+}
+```
 
-- [Installation](https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Installation)
-- [Configuration](https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Configuration)
-- [Beta Version](https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Beta-Version)
-- [Node Version](https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Node-Version)
+`verificationCode` is the emailed code, needed only when Ecovacs asks for one. Set `useYeedi` for a
+Yeedi account. `devices` hides robots by their ID.
 
-### Features
+</details>
 
-- [Supported Devices](https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Supported-Devices)
-- [Speed Control](https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Speed-Control)
-- [Predefined Areas](https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Predefined-Areas)
+### Good to know
 
-### Help/About
-
-- [Common Errors](https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Common-Errors)
-- [Support Request](https://github.com/homebridge-plugins/homebridge-ecovacs/issues/new/choose)
-- [Changelog](https://github.com/homebridge-plugins/homebridge-ecovacs/blob/latest/CHANGELOG.md)
-- [About Me](https://github.com/sponsors/bwp91)
+- **Rooms come from the robot's saved map.** A robot whose map was reset lists no rooms until it
+  builds a new one: start **Mapping** from Home, or a full clean from the app.
+- **Newer robots (X1, X2, X12, T20 and later) report each room's progress and skip a room
+  themselves**, as the app does. Older ones (T8, T9, N8) report no progress, so it follows where the
+  robot is; skipping a room or changing the rooms mid-clean there starts the clean again with the
+  rooms still to do. Furniture cleaning is only on the newer ones.
+- **The end time is an estimate** from how far the clean is and how long that took. It shows once
+  the clean is about 5% done, on robots that report progress.
+- **The plugin uses the Ecovacs cloud**, like the app does, so it needs the internet. The sign-in is
+  kept in Homebridge's storage, readable only by the Homebridge user.
 
 ### Credits
 
-- To the owner of [ecovacs-deebot.js](https://github.com/mrbungle64/ecovacs-deebot.js) client:
-  [@mrbungle64](https://github.com/mrbungle64).
-- To the owner of [homebridge-deebotEcovacs](https://github.com/nicoduj/homebridge-deebotEcovacs):
-  [@nicoduj](https://github.com/nicoduj).
-- To the creator of the awesome plugin header logo:
-  [Keryan Belahcene](https://www.instagram.com/keryan.me).
-- To the creators/contributors of [Homebridge](https://homebridge.io) who make this plugin possible.
+- Forked from
+  [`@homebridge-plugins/homebridge-ecovacs`](https://github.com/homebridge-plugins/homebridge-ecovacs)
+  by [@bwp91](https://github.com/bwp91), and rewritten from the ground up with no runtime
+  dependencies.
+- The Ecovacs protocol work of [ecovacs-deebot.js](https://github.com/mrbungle64/ecovacs-deebot.js)
+  by [@mrbungle64](https://github.com/mrbungle64).
+- The header logo by [Keryan Belahcene](https://www.instagram.com/keryan.me).
 
 ### Disclaimer
 
-- I am in no way affiliated with Ecovacs/Deebot/Yeedi and this plugin is a personal project that I
-  maintain in my free time.
-- Use this plugin entirely at your own risk - please see licence for more information.
+Not affiliated with Ecovacs or Yeedi. Use at your own risk; see the licence.
