@@ -1,6 +1,6 @@
 {
   "watch": ["src"],
-  "ext": "ts",
+  "ext": "ts,js,html",
   "ignore": [],
   "exec": "tsc && cp -r ./src/homebridge-ui ./dist/ && homebridge run -U ./test/hbConfig -D",
   "signal": "SIGTERM",

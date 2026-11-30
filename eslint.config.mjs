@@ -103,20 +103,5 @@ export default [
       ...jsoncPlugin.configs.base.rules,
     },
   },
-  // Legacy sources, deleted by the ground-up rewrite (drop this block with them)
-  {
-    files: [
-      'src/platform.ts',
-      'src/*.test.ts',
-      'src/devices/**',
-      'src/utils/**',
-    ],
-    rules: {
-      '@typescript-eslint/no-explicit-any': 'off',
-      '@typescript-eslint/explicit-member-accessibility': 'off',
-      '@typescript-eslint/no-unused-vars': 'off',
-      '@typescript-eslint/consistent-type-imports': 'off',
-    },
-  },
   eslintConfigPrettier,
 ];

@@ -3,37 +3,19 @@
   "displayName": "Homebridge Ecovacs Next",
   "alias": "Deebot",
   "type": "module",
-  "version": "8.4.1",
-  "description": "Homebridge plugin to integrate Ecovacs Deebot/Yeedi devices into HomeKit, with full Matter robot vacuum support (fork of @homebridge-plugins/homebridge-ecovacs).",
+  "version": "9.0.0",
+  "description": "Ecovacs and yeedi robot vacuums in Apple Home: native Matter robot vacuums with rooms, clean modes and station states, or HomeKit switches. No third-party dependencies.",
   "author": {
-    "name": "bwp91",
-    "email": "bwp91@icloud.com"
+    "name": "zip-fa",
+    "url": "https://github.com/zip-fa"
   },
   "contributors": [
     {
-      "name": "zip-fa",
-      "url": "https://github.com/zip-fa"
+      "name": "bwp91",
+      "url": "https://github.com/bwp91"
     }
   ],
   "license": "MIT",
-  "funding": [
-    {
-      "type": "github",
-      "url": "https://github.com/sponsors/bwp91"
-    },
-    {
-      "type": "kofi",
-      "url": "https://ko-fi.com/bwp91"
-    },
-    {
-      "type": "patreon",
-      "url": "https://www.patreon.com/bwp91"
-    },
-    {
-      "type": "paypal",
-      "url": "https://www.paypal.me/BenPotter"
-    }
-  ],
   "homepage": "https://github.com/zip-fa/homebridge-ecovacs-next",
   "repository": {
     "type": "git",
@@ -62,7 +44,7 @@
   "main": "dist/index.js",
   "engines": {
     "homebridge": "^2.0.0",
-    "node": "^22.12.0 || ^24.0.0 || ^26.0.0"
+    "node": "^24.0.0 || ^26.0.0"
   },
   "scripts": {
     "build": "rimraf ./dist && tsc && npm run plugin-ui",
@@ -80,10 +62,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@homebridge/plugin-ui-utils": "^2.3.0",
-    "ecovacs-deebot": "^0.9.5",
-    "ecovacs-deebot-alpha": "npm:ecovacs-deebot@1.0.0-alpha.24",
-    "node-persist": "^4.0.4"
+    "@homebridge/plugin-ui-utils": "^2.3.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -105,37 +84,21 @@
     "typescript": "^6.0.3",
     "vitest": "^5.1.1"
   },
-  "overrides": {
-    "ecovacs-deebot": {
-      "@xmldom/xmldom": "^0.9.12",
-      "axios": "^1.21.1",
-      "canvas": {
-        ".": "^2.11.2",
-        "@mapbox/node-pre-gyp": {
-          "tar": "^7.5.23"
-        }
-      },
-      "simple-xmpp": {
-        "node-xmpp-client": {
-          ".": "^3.2.0",
-          "request": {
-            "form-data": "^2.5.6",
-            "qs": "^6.17.1"
-          },
-          "ws": "^8.23.0"
-        }
-      }
-    },
-    "ecovacs-deebot-alpha": {
-      "axios": "^1.21.1"
-    },
-    "reconnect-core": "0.0.1"
-  },
   "allowScripts": {
-    "canvas": true,
     "fsevents": true
   },
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.*",
+    "!dist/**/*.map",
+    "!dist/**/*.d.ts",
+    "config.schema.json",
+    "branding",
+    "CHANGELOG.md",
+    "README.md",
+    "LICENSE"
+  ]
 }

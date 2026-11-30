@@ -1,9 +1,8 @@
-/**
- * This is the name of the platform that users will use to register the plugin in the Homebridge config.json
- */
+/** The platform name users give in the Homebridge config */
 export const PLATFORM_NAME = 'Deebot';
 
-/**
- * This must match the name of your plugin as defined the package.json `name` property
- */
+/** The plugin's package name */
 export const PLUGIN_NAME = 'homebridge-ecovacs-next';
+
+/** The folder in Homebridge's storage the plugin keeps its sign-in in */
+export const STORE_DIR = 'ecovacs-next';
