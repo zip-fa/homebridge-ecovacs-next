@@ -144,6 +144,7 @@
 
   #ec .card-footer {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     padding: 12px 20px;
@@ -320,6 +321,22 @@
 
   #ec .btn-danger {
     color: var(--red);
+  }
+
+  /* A dangerous button waiting for its second click */
+  #ec .btn-danger[data-confirming] {
+    background: var(--red);
+    border-color: var(--red);
+    color: #fff;
+  }
+
+  #ec .confirm-hint {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--red);
+    text-align: right;
   }
 
   #ec .btn-sm {
@@ -1083,6 +1100,33 @@
     render();
   }
 
+  /**
+   * Whether a dangerous button was clicked a second time. The settings page
+   * runs in a sandboxed frame where confirm() is ignored, so the first click
+   * turns the button red and says under it what a second click does
+   */
+  function confirmed(button, label, warning) {
+    if (button.dataset.confirming) {
+      return true;
+    }
+
+    const text = button.textContent;
+    const hint = document.createElement('p');
+
+    hint.className = 'confirm-hint';
+    hint.textContent = `${warning} Click "${label}" to go ahead.`;
+    button.dataset.confirming = 'true';
+    button.textContent = label;
+    button.parentElement.append(hint);
+    setTimeout(() => {
+      delete button.dataset.confirming;
+      button.textContent = text;
+      hint.remove();
+    }, 6000);
+
+    return false;
+  }
+
   /** Run an action behind the spinner, telling the user if it fails */
   async function busy(action) {
     homebridge.showSpinner();
@@ -1162,8 +1206,10 @@
         break;
       case 'reset':
         if (
-          confirm(
-            `Reset the pairing of ${device.name}? Remove it from the Home app first.`,
+          confirmed(
+            target,
+            'Confirm reset',
+            'Remove the robot from the Home app first. Its pairing is erased, and Homebridge needs a restart for a new code.',
           )
         ) {
           busy(async () => {
@@ -1178,8 +1224,10 @@
         break;
       case 'sign-out':
         if (
-          confirm(
-            'Sign out of Ecovacs? The robots leave Apple Home after a restart.',
+          confirmed(
+            target,
+            'Confirm sign out',
+            'The robots leave Apple Home after a restart.',
           )
         ) {
           busy(async () => {

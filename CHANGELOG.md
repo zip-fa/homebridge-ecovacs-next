@@ -20,6 +20,9 @@ All notable changes to `homebridge-ecovacs-next` (and, before the fork, `@homebr
 
 ### Fixed
 
+- fix(ui): Reset pairing and Sign out did nothing, as Homebridge shows the settings page in a
+  sandboxed frame that ignores `confirm()`. The first click now turns the button red and says under
+  it what a second click does
 - fix: one slow reply no longer marks a command as unsupported for good; it takes three in a row.
   Profiles learnt before this are checked again once, which brings back the clean queue and progress
   on robots that lost them
