@@ -3,7 +3,7 @@
   "displayName": "Homebridge Ecovacs Next",
   "alias": "Deebot",
   "type": "module",
-  "version": "9.1.0",
+  "version": "9.1.1",
   "description": "Ecovacs and yeedi robot vacuums in Apple Home: native Matter robot vacuums with rooms, clean modes and station states, or HomeKit switches. No third-party dependencies.",
   "author": {
     "name": "zip-fa",
