@@ -256,6 +256,8 @@ export class Account {
         online: robot.state.online,
         battery: robot.state.battery,
         activity: robot.state.activity,
+        charging: robot.state.charging,
+        docked: robot.state.docked,
         rooms: robot.state.rooms.length,
         profile: robot.profile,
       }));

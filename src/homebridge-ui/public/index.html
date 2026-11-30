@@ -1,1123 +1,1234 @@
 <style>
-  .dark-mode {
-    background-color: #242424;
-    color: lightgrey;
+  /* Scoped under #ec so Homebridge's own styles neither leak in nor out */
+  #ec {
+    --bg: #ffffff;
+    --fg: #09090b;
+    --muted: #71717a;
+    --subtle: #f4f4f5;
+    --border: #e4e4e7;
+    --ring: #a1a1aa;
+    --primary: #18181b;
+    --primary-fg: #fafafa;
+    --green: #16a34a;
+    --amber: #d97706;
+    --red: #dc2626;
+    --blue: #2563eb;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 1px 3px rgb(0 0 0 / 0.06);
 
-    .form-control {
-      background-color: #333333 !important;
-      border: none !important;
-      color: #eeeeee !important;
-    }
+    color: var(--fg);
+    font:
+      14px/1.5 ui-sans-serif,
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -0.006em;
+  }
 
-    thead,
-    tbody,
-    tr {
-      border-style: hidden;
-    }
+  #ec[data-theme='dark'] {
+    --bg: #0a0a0a;
+    --fg: #fafafa;
+    --muted: #a1a1aa;
+    --subtle: #18181b;
+    --border: #27272a;
+    --ring: #52525b;
+    --primary: #fafafa;
+    --primary-fg: #09090b;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --blue: #60a5fa;
+    --shadow: none;
+  }
 
-    th {
-      color: #eeeeee !important;
-      font-weight: 500 !important;
-    }
+  #ec *,
+  #ec *::before,
+  #ec *::after {
+    box-sizing: border-box;
+  }
 
-    .list-group-item {
-      background-color: #333333;
-      border-color: #444444;
-      color: #eeeeee;
-    }
+  #ec h1,
+  #ec h2,
+  #ec h3,
+  #ec p {
+    margin: 0;
+  }
 
-    .text-muted {
-      color: #aaaaaa !important;
+  #ec .header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 16px;
+  }
+
+  #ec .logo {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--primary);
+    color: var(--primary-fg);
+  }
+
+  #ec .header h1 {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  #ec .header p {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  #ec .header .badge {
+    margin-left: auto;
+  }
+
+  /* Tabs, as a segmented control */
+  #ec .tabs:not([hidden]) {
+    display: inline-flex;
+  }
+
+  #ec .tabs {
+    gap: 2px;
+    padding: 3px;
+    margin-bottom: 16px;
+    border-radius: 9px;
+    background: var(--subtle);
+  }
+
+  #ec .tab {
+    padding: 5px 14px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      color 0.15s,
+      background 0.15s;
+  }
+
+  #ec .tab:hover {
+    color: var(--fg);
+  }
+
+  #ec .tab[aria-selected='true'] {
+    background: var(--bg);
+    color: var(--fg);
+    box-shadow: var(--shadow);
+  }
+
+  #ec[data-theme='dark'] .tab[aria-selected='true'] {
+    background: var(--border);
+  }
+
+  /* Cards */
+  #ec .card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    box-shadow: var(--shadow);
+  }
+
+  #ec .card-body {
+    padding: 20px;
+  }
+
+  #ec .card-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--subtle);
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+
+  #ec .card h2 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  #ec .card .hint {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  #ec .grid {
+    display: grid;
+    gap: 16px;
+  }
+
+  #ec .sign-in {
+    max-width: 440px;
+    margin: 0 auto;
+  }
+
+  /* Forms */
+  #ec form {
+    display: grid;
+    gap: 14px;
+    margin-top: 18px;
+  }
+
+  #ec label {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  #ec .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  #ec input[type='text'],
+  #ec input[type='email'],
+  #ec input[type='password'] {
+    width: 100%;
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    outline: none;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+
+  #ec input:focus-visible {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent);
+  }
+
+  #ec input.code {
+    height: 44px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 20px;
+    letter-spacing: 0.4em;
+    text-align: center;
+  }
+
+  #ec .segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--subtle);
+  }
+
+  #ec .segmented input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #ec .segmented label {
+    display: block;
+    padding: 5px;
+    border-radius: 6px;
+    color: var(--muted);
+    text-align: center;
+    cursor: pointer;
+  }
+
+  #ec .segmented input:checked + label {
+    background: var(--bg);
+    color: var(--fg);
+    box-shadow: var(--shadow);
+  }
+
+  #ec[data-theme='dark'] .segmented input:checked + label {
+    background: var(--border);
+  }
+
+  #ec .segmented input:focus-visible + label {
+    outline: 2px solid var(--ring);
+  }
+
+  /* Buttons */
+  #ec .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background 0.15s,
+      opacity 0.15s;
+  }
+
+  #ec .btn:hover {
+    background: var(--subtle);
+  }
+
+  #ec .btn:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  #ec .btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  #ec .btn-primary {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--primary-fg);
+  }
+
+  #ec .btn-primary:hover {
+    background: var(--primary);
+    opacity: 0.9;
+  }
+
+  #ec .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+
+  #ec .btn-ghost:hover {
+    color: var(--fg);
+  }
+
+  #ec .btn-danger {
+    color: var(--red);
+  }
+
+  #ec .btn-sm {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  #ec .spacer {
+    flex: 1;
+  }
+
+  /* Badges */
+  #ec .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 9px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  #ec .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ring);
+  }
+
+  #ec .green .dot {
+    background: var(--green);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent);
+  }
+
+  #ec .amber .dot {
+    background: var(--amber);
+  }
+
+  #ec .blue .dot {
+    background: var(--blue);
+  }
+
+  #ec .red .dot {
+    background: var(--red);
+  }
+
+  /* Robots */
+  #ec .robot-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  #ec .robot-head .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #ec .robot-head .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  #ec .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin-top: 18px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  #ec .stat {
+    padding: 10px 14px;
+  }
+
+  #ec .stat + .stat {
+    border-left: 1px solid var(--border);
+  }
+
+  #ec .stat dt {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  #ec .stat dd {
+    margin: 2px 0 0;
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #ec .meter {
+    height: 4px;
+    margin-top: 6px;
+    border-radius: 2px;
+    background: var(--subtle);
+    overflow: hidden;
+  }
+
+  #ec .meter span {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--green);
+  }
+
+  #ec .meter.low span {
+    background: var(--amber);
+  }
+
+  #ec .pairing {
+    display: grid;
+    grid-template-columns: 132px 1fr;
+    gap: 20px;
+    align-items: center;
+    margin-top: 18px;
+    padding: 16px;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+  }
+
+  #ec .qr {
+    padding: 8px;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #000000;
+    line-height: 0;
+  }
+
+  #ec .qr svg {
+    width: 100%;
+    height: auto;
+  }
+
+  #ec .pairing h3 {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  #ec .pair-code {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  #ec .pair-code code {
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--subtle);
+    color: var(--fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 15px;
+    letter-spacing: 0.04em;
+  }
+
+  #ec .paired {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 18px;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  #ec .paired svg {
+    flex: none;
+    color: var(--green);
+  }
+
+  /* A switch */
+  #ec .switch {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  #ec .switch input {
+    appearance: none;
+    position: relative;
+    width: 34px;
+    height: 20px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--border);
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+
+  #ec .switch input::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+    transition: transform 0.15s;
+  }
+
+  #ec .switch input:checked {
+    background: var(--primary);
+  }
+
+  #ec[data-theme='dark'] .switch input:checked::after {
+    background: var(--primary-fg);
+  }
+
+  #ec .switch input:checked::after {
+    transform: translateX(14px);
+  }
+
+  #ec .switch input:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  #ec .empty {
+    padding: 40px 20px;
+    text-align: center;
+  }
+
+  #ec .empty svg {
+    color: var(--muted);
+  }
+
+  #ec .empty h2 {
+    margin-top: 12px;
+  }
+
+  #ec .callout {
+    display: flex;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--subtle);
+    font-size: 13px;
+  }
+
+  #ec .callout svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--blue);
+  }
+
+  #ec .skeleton {
+    height: 180px;
+    border-radius: var(--radius);
+    background: linear-gradient(
+      90deg,
+      var(--subtle) 25%,
+      var(--border) 50%,
+      var(--subtle) 75%
+    );
+    background-size: 200% 100%;
+    animation: ec-shimmer 1.4s infinite;
+  }
+
+  @keyframes ec-shimmer {
+    to {
+      background-position: -200% 0;
     }
   }
-  .min-w-50 {
-    min-width: 50px;
+
+  @media (max-width: 560px) {
+    #ec .row,
+    #ec .pairing {
+      grid-template-columns: 1fr;
+    }
+
+    #ec .qr {
+      max-width: 180px;
+    }
   }
-  .action-desc {
-    font-size: 0.85rem;
-  }
-  select {
-    background-image:
-      linear-gradient(45deg, transparent 50%, gray 50%),
-      linear-gradient(135deg, gray 50%, transparent 50%),
-      linear-gradient(to right, #ccc, #ccc);
-    background-position:
-      calc(100% - 20px) calc(1em + 2px),
-      calc(100% - 15px) calc(1em + 2px),
-      calc(100% - 2.5em) 0.5em;
-    background-size:
-      5px 5px,
-      5px 5px,
-      1px 1.5em;
-    background-repeat: no-repeat;
+
+  @media (prefers-reduced-motion: reduce) {
+    #ec * {
+      transition: none !important;
+      animation: none !important;
+    }
   }
 </style>
-<p class="text-center">
-  <img
-    src="https://user-images.githubusercontent.com/43026681/101321841-f0eb5280-385d-11eb-8dd4-f57113f6e078.png"
-    alt="homebridge-ecovacs logo"
-    style="width: 60%"
-  />
-</p>
+
 <div
-  id="pageIntro"
-  class="text-center"
-  style="display: none"
+  id="ec"
+  hidden
 >
-  <p class="lead">
-    Thank you for installing <strong>homebridge-ecovacs</strong>
-  </p>
-  <p>
-    You will need to enter your Ecovacs username, password and region on the
-    next page
-  </p>
-  <button
-    type="button"
-    class="btn btn-primary"
-    id="introContinue"
-  >
-    Continue &rarr;
-  </button>
-</div>
-<div
-  id="menuWrapper"
-  class="btn-group w-100 mb-0"
-  role="group"
-  aria-label="UI Menu"
-  style="display: none"
->
-  <button
-    type="button"
-    class="btn btn-primary ml-0"
-    id="menuSettings"
-  >
-    Settings
-  </button>
-  <button
-    type="button"
-    class="btn btn-primary"
-    id="menuDevices"
-  >
-    My Devices
-  </button>
-  <button
-    type="button"
-    class="btn btn-primary mr-0"
-    id="menuHome"
-  >
-    Support
-  </button>
-</div>
-<div
-  id="pageDevices"
-  class="mt-4"
-  style="display: none"
->
-  <!-- HAP device view (useMatter: false) -->
-  <div id="deviceInfo">
-    <form>
-      <div class="form-group mb-0">
-        <select
-          class="form-control"
-          id="deviceSelect"
-        ></select>
-      </div>
-    </form>
-    <ul
-      class="list-group mt-4 mb-4 mx-0"
-      id="configActionList"
-      style="display: none"
+  <header class="header">
+    <div
+      class="logo"
+      aria-hidden="true"
     >
-      <li class="list-group-item">
-        <div class="d-flex justify-content-between align-items-center">
-          <div class="pr-2">
-            <div>Add All Devices</div>
-            <div class="text-muted action-desc">
-              Add all devices to the config that are not already in the config.
-            </div>
-          </div>
-          <button
-            type="button"
-            class="btn btn-primary m-0 ml-3 py-1 min-w-50"
-            id="addAllBtn"
-            aria-label="Add all devices to the config"
-          >
-            <i
-              aria-hidden="true"
-              class="fas fa-arrow-right"
-            ></i>
-          </button>
-        </div>
-      </li>
-      <li class="list-group-item">
-        <div class="d-flex justify-content-between align-items-center">
-          <div class="pr-2">
-            <div>Remove All Devices</div>
-            <div
-              class="text-muted action-desc"
-              id="removeAllText"
-            >
-              Remove every device from the plugin config.
-            </div>
-          </div>
-          <button
-            type="button"
-            class="btn btn-primary m-0 ml-3 py-1 min-w-50"
-            id="removeAllBtn"
-            aria-label="Remove all devices from the config"
-          >
-            <i
-              aria-hidden="true"
-              class="fas fa-arrow-right"
-            ></i>
-          </button>
-        </div>
-      </li>
-      <li class="list-group-item">
-        <div class="d-flex justify-content-between align-items-center">
-          <div class="pr-2">
-            <div id="deviceConfigTitle">Add This Device</div>
-            <div
-              class="text-muted action-desc"
-              id="deviceConfigText"
-            >
-              Add this device to the plugin config.
-            </div>
-          </div>
-          <button
-            type="button"
-            class="btn btn-primary m-0 ml-3 py-1 min-w-50"
-            id="deviceConfigBtn"
-            aria-label="Add this device to the config"
-          >
-            <i
-              aria-hidden="true"
-              class="fas fa-arrow-right"
-            ></i>
-          </button>
-        </div>
-      </li>
-      <li class="list-group-item">
-        <div class="d-flex justify-content-between align-items-center">
-          <div class="pr-2">
-            <div id="hideDeviceTitle">Hide This Device</div>
-            <div
-              class="text-muted action-desc"
-              id="hideDeviceText"
-            >
-              Hide this device from HomeKit. This adds the device to the config
-              if needed.
-            </div>
-          </div>
-          <button
-            type="button"
-            class="btn btn-primary m-0 ml-3 py-1 min-w-50"
-            id="hideDeviceBtn"
-            aria-label="Hide this device from HomeKit"
-          >
-            <i
-              aria-hidden="true"
-              class="fas fa-arrow-right"
-            ></i>
-          </button>
-        </div>
-      </li>
-    </ul>
-    <table
-      class="table w-100 mt-0"
-      id="deviceTable"
-      style="display: none"
-    >
-      <thead>
-        <tr class="table-active">
-          <th
-            scope="col"
-            style="width: 40%"
-          >
-            Device Name
-          </th>
-          <th
-            scope="col"
-            style="width: 60%"
-            id="displayName"
-          ></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row">Device ID</th>
-          <td id="deviceId"></td>
-        </tr>
-        <tr>
-          <th scope="row">Cloud Status</th>
-          <td id="deviceOnline"></td>
-        </tr>
-        <tr>
-          <th scope="row">Model</th>
-          <td id="deviceModel"></td>
-        </tr>
-        <tr>
-          <th scope="row">Company</th>
-          <td id="deviceCompany"></td>
-        </tr>
-        <tr>
-          <th scope="row">Class (Resource)</th>
-          <td id="deviceClassResource"></td>
-        </tr>
-        <tr>
-          <th scope="row">IP Address</th>
-          <td id="deviceIP"></td>
-        </tr>
-        <tr>
-          <th scope="row">MAC Address</th>
-          <td id="deviceMac"></td>
-        </tr>
-        <tr>
-          <td
-            colspan="2"
-            style="text-align: center"
-            id="imgIcon"
-          ></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-  <!-- Matter device view (useMatter: true) -->
-  <div
-    id="matterDeviceInfo"
-    style="display: none"
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+      >
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+        />
+        <circle
+          cx="12"
+          cy="12"
+          r="3"
+        />
+        <path d="M12 3v3" />
+      </svg>
+    </div>
+    <div>
+      <h1>Ecovacs</h1>
+      <p>Your robot vacuums in Apple Home</p>
+    </div>
+    <span
+      class="badge"
+      id="account-badge"
+      ><span class="dot"></span><span></span
+    ></span>
+  </header>
+
+  <nav
+    class="tabs"
+    role="tablist"
   >
-    <div id="matterDeviceList"></div>
+    <button
+      class="tab"
+      role="tab"
+      data-tab="robots"
+    >
+      Robots
+    </button>
+    <button
+      class="tab"
+      role="tab"
+      data-tab="account"
+    >
+      Account
+    </button>
+    <button
+      class="tab"
+      role="tab"
+      data-tab="settings"
+    >
+      Settings
+    </button>
+  </nav>
+
+  <main id="view"></main>
+</div>
+
+<template id="t-sign-in">
+  <div class="card sign-in">
+    <div class="card-body">
+      <h2>Sign in</h2>
+      <p class="hint">
+        With the account you use in the Ecovacs Home or Yeedi app.
+      </p>
+      <form
+        id="sign-in-form"
+        autocomplete="on"
+      >
+        <div
+          class="segmented"
+          role="radiogroup"
+          aria-label="App"
+        >
+          <input
+            type="radio"
+            name="brand"
+            id="brand-ecovacs"
+            value="ecovacs"
+          />
+          <label for="brand-ecovacs">Ecovacs Home</label>
+          <input
+            type="radio"
+            name="brand"
+            id="brand-yeedi"
+            value="yeedi"
+          />
+          <label for="brand-yeedi">Yeedi</label>
+        </div>
+        <label>
+          Email
+          <input
+            type="email"
+            name="username"
+            autocomplete="username"
+            required
+          />
+        </label>
+        <div class="row">
+          <label>
+            Password
+            <input
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              required
+            />
+          </label>
+          <label>
+            Country
+            <input
+              type="text"
+              name="countryCode"
+              placeholder="GB"
+              maxlength="2"
+              pattern="[A-Za-z]{2}"
+              title="Two letters, as in the app's region"
+              required
+            />
+          </label>
+        </div>
+        <button
+          class="btn btn-primary"
+          type="submit"
+        >
+          Sign in
+        </button>
+      </form>
+    </div>
   </div>
-</div>
-<div
-  id="pageSupport"
-  class="mt-4"
-  style="display: none"
->
-  <p class="text-center lead">
-    Thank you for using <strong>homebridge-ecovacs</strong>
-  </p>
-  <h5>Plugin Information</h5>
-  <ul>
-    <li>
-      This plugin allows you to view and control your Ecovacs or Yeedi devices
-      within HomeKit. The plugin:
-    </li>
-    <ul>
-      <li>requires your Ecovacs or Yeedi credentials to function</li>
-      <li>uses a cloud-based connection (i.e. requires the internet)</li>
-    </ul>
-  </ul>
-  <h5>Prerequisites</h5>
-  <ul>
-    <li>To use this plugin, you will need to already have:</li>
-    <ul>
-      <li>
-        <a
-          href="https://nodejs.org"
-          target="_blank"
-          >Node</a
-        >: latest version of <code>v22</code>, <code>v24</code> or
-        <code>v26</code> - any other major version is not supported.
-      </li>
-      <li>
-        <a
-          href="https://homebridge.io"
-          target="_blank"
-          >Homebridge</a
-        >: <code>v2.0</code> or above - refer to link for more information and
-        installation instructions.
-      </li>
-    </ul>
-  </ul>
-  <h5>Setup</h5>
-  <ul>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Installation"
-        target="_blank"
-        >Installation</a
-      >
-    </li>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Configuration"
-        target="_blank"
-        >Configuration</a
-      >
-    </li>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Beta-Version"
-        target="_blank"
-        >Beta Version</a
-      >
-    </li>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Node-Version"
-        target="_blank"
-        >Node Version</a
-      >
-    </li>
-  </ul>
-  <h5>Features</h5>
-  <ul>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Supported-Devices"
-        target="_blank"
-        >Supported Devices</a
-      >
-    </li>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Speed-Control"
-        target="_blank"
-        >Speed Control</a
-      >
-    </li>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Predefined-Areas"
-        target="_blank"
-        >Predefined Areas</a
-      >
-    </li>
-  </ul>
-  <h5>Help/About</h5>
-  <ul>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/wiki/Common-Errors"
-        target="_blank"
-        >Common Errors</a
-      >
-    </li>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/issues/new/choose"
-        target="_blank"
-        >Support Request</a
-      >
-    </li>
-    <li>
-      <a
-        href="https://github.com/homebridge-plugins/homebridge-ecovacs/blob/latest/CHANGELOG.md"
-        target="_blank"
-        >Changelog</a
-      >
-    </li>
-    <li>
-      <a
-        href="https://github.com/sponsors/bwp91"
-        target="_blank"
-        >About Me</a
-      >
-    </li>
-  </ul>
-  <h5>Credits</h5>
-  <ul>
-    <li>
-      To the owner of
-      <a
-        href="https://github.com/mrbungle64/ecovacs-deebot.js"
-        target="_blank"
-        >ecovacs-deebot.js</a
-      >
-      client:
-      <a
-        href="https://github.com/mrbungle64"
-        target="_blank"
-        >@mrbungle64</a
-      >.
-    </li>
-    <li>
-      To the owner of
-      <a
-        href="https://github.com/nicoduj/homebridge-deebotEcovacs"
-        target="_blank"
-        >homebridge-deebotEcovacs</a
-      >:
-      <a
-        href="https://github.com/nicoduj"
-        target="_blank"
-        >@nicoduj</a
-      >.
-    </li>
-    <li>
-      To the creator of the awesome plugin header logo:
-      <a
-        href="https://www.instagram.com/keryan.me"
-        target="_blank"
-        >Keryan Belahcene</a
-      >.
-    </li>
-    <li>
-      To the creators/contributors of
-      <a
-        href="https://homebridge.io"
-        target="_blank"
-        >Homebridge</a
-      >
-      who make this plugin possible.
-    </li>
-  </ul>
-  <h5>Disclaimer</h5>
-  <ul>
-    <li>
-      I am in no way affiliated with Ecovacs/Deebot/Yeedi and this plugin is a
-      personal project that I maintain in my free time.
-    </li>
-    <li>
-      Use this plugin entirely at your own risk - please see licence for more
-      information.
-    </li>
-  </ul>
-</div>
-<script>
-  (async () => {
+</template>
+
+<template id="t-code">
+  <div class="card sign-in">
+    <div class="card-body">
+      <h2>Check your email</h2>
+      <p class="hint">
+        Ecovacs sent a sign-in code to <strong data-email></strong>. It confirms
+        this Homebridge is yours, and is needed only once.
+      </p>
+      <form id="code-form">
+        <label>
+          Code
+          <input
+            class="code"
+            type="text"
+            name="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="8"
+            required
+          />
+        </label>
+        <button
+          class="btn btn-primary"
+          type="submit"
+        >
+          Verify
+        </button>
+        <button
+          class="btn btn-ghost"
+          type="button"
+          data-action="back"
+        >
+          Use another account
+        </button>
+      </form>
+    </div>
+  </div>
+</template>
+
+<template id="t-empty">
+  <div class="card empty">
+    <svg
+      width="28"
+      height="28"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.75"
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="9"
+      />
+      <path d="M12 7v5l3 2" />
+    </svg>
+    <h2>Waiting for your robots</h2>
+    <p class="hint">
+      Restart Homebridge. Robots show here once the plugin has found them.
+    </p>
+  </div>
+</template>
+
+<script type="module">
+  import { qrSvg } from './qr.js';
+
+  const ACTIVITY = {
+    cleaning: ['Cleaning', 'blue'],
+    paused: ['Paused', 'amber'],
+    returning: ['Returning', 'blue'],
+    idle: ['Idle', ''],
+  };
+
+  const ICON_CHECK =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>';
+  const ICON_INFO =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
+
+  const root = document.getElementById('ec');
+  const view = document.getElementById('view');
+
+  /** The plugin's block in the Homebridge config */
+  let config = { platform: 'Deebot', name: 'Ecovacs' };
+  let status = { signedIn: false, codePending: false, devices: [] };
+  let tab = 'robots';
+
+  const esc = (text) =>
+    String(text ?? '').replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;',
+        })[c],
+    );
+
+  const html = (markup) => {
+    const template = document.createElement('template');
+
+    template.innerHTML = markup.trim();
+
+    return template.content;
+  };
+
+  const fromTemplate = (id) =>
+    document.getElementById(id).content.cloneNode(true);
+
+  // ── Config ────────────────────────────────────────────────────────────
+
+  async function saveConfig(changes) {
+    config = { ...config, ...changes };
+    await homebridge.updatePluginConfig([config]);
+    await homebridge.savePluginConfig();
+  }
+
+  const isHidden = (did) =>
+    config.devices?.some((d) => d.deviceId === did && d.ignoreDevice) ?? false;
+
+  async function setHidden(did, hidden) {
+    const devices = (config.devices ?? []).filter((d) => d.deviceId !== did);
+
+    if (hidden) {
+      devices.push({ deviceId: did, ignoreDevice: true });
+    }
+
+    await saveConfig({ devices });
+  }
+
+  // ── Rendering ─────────────────────────────────────────────────────────
+
+  function render() {
+    const [label, tone] = status.signedIn
+      ? ['Signed in', 'green']
+      : status.codePending
+        ? ['Code needed', 'amber']
+        : ['Signed out', ''];
+    const badge = document.getElementById('account-badge');
+
+    badge.className = `badge ${tone}`;
+    badge.lastElementChild.textContent = label;
+
+    // Until signed in there is only the sign-in
+    root.querySelector('.tabs').hidden = !status.signedIn;
+
+    if (!status.signedIn) {
+      tab = 'robots';
+    }
+
+    root.querySelectorAll('.tab').forEach((button) => {
+      button.setAttribute('aria-selected', String(button.dataset.tab === tab));
+    });
+
+    if (tab === 'settings') {
+      view.replaceChildren();
+      homebridge.showSchemaForm();
+
+      return;
+    }
+
+    homebridge.hideSchemaForm();
+
+    if (!status.signedIn || tab === 'account') {
+      view.replaceChildren(status.signedIn ? accountView() : signInView());
+    } else {
+      view.replaceChildren(robotsView());
+    }
+
+    homebridge.fixScrollHeight?.();
+  }
+
+  function signInView() {
+    if (status.codePending && config.username) {
+      const node = fromTemplate('t-code');
+
+      node.querySelector('[data-email]').textContent = config.username;
+
+      return node;
+    }
+
+    const node = fromTemplate('t-sign-in');
+    const form = node.querySelector('form');
+
+    form.brand.value = config.useYeedi ? 'yeedi' : 'ecovacs';
+    form.username.value = config.username ?? '';
+    form.password.value = config.password ?? '';
+    form.countryCode.value = config.countryCode ?? '';
+
+    return node;
+  }
+
+  function accountView() {
+    return html(`
+      <div class="card sign-in">
+        <div class="card-body">
+          <h2>Account</h2>
+          <p class="hint">Signed in to ${config.useYeedi ? 'Yeedi' : 'Ecovacs Home'} as
+            <strong>${esc(config.username)}</strong>, region ${esc(config.countryCode?.toUpperCase())}.</p>
+        </div>
+        <div class="card-footer">
+          <span class="hint">Signing out forgets the sign-in, not your config.</span>
+          <span class="spacer"></span>
+          <button class="btn btn-sm btn-danger" data-action="sign-out">Sign out</button>
+        </div>
+      </div>`);
+  }
+
+  function robotsView() {
+    if (!status.devices.length) {
+      return fromTemplate('t-empty');
+    }
+
+    const grid = html('<div class="grid"></div>');
+    const container = grid.firstElementChild;
+    const unpaired = status.devices.some(
+      (d) => d.matter && !d.matter.commissioned,
+    );
+
+    if (unpaired) {
+      container.append(
+        html(`<div class="callout">${ICON_INFO}<span>In the Home app, tap <strong>+</strong>,
+          then <strong>Add Accessory</strong>, and scan a robot's code. Each robot pairs on its own, not with the
+          Homebridge bridge.</span></div>`),
+      );
+    }
+
+    status.devices.forEach((device) => container.append(robotCard(device)));
+
+    return grid;
+  }
+
+  function robotCard(device) {
+    const hidden = isHidden(device.did);
+    const [activity, tone] = ACTIVITY[device.activity] ?? ACTIVITY.idle;
+    const state = !device.online
+      ? ['Offline', 'red']
+      : device.charging
+        ? ['Charging', 'green']
+        : device.docked && device.activity === 'idle'
+          ? ['Docked', 'green']
+          : [activity, tone];
+    const battery = device.battery ?? null;
+
+    return html(`
+      <article class="card" data-did="${esc(device.did)}">
+        <div class="card-body">
+          <div class="robot-head">
+            <div class="name">
+              <h2>${esc(device.name)}</h2>
+              <p class="hint">${esc(device.model)}</p>
+            </div>
+            <div class="badges">
+              <span class="badge ${state[1]}"><span class="dot"></span>${state[0]}</span>
+              ${device.matter ? '<span class="badge">Matter</span>' : '<span class="badge">HomeKit</span>'}
+            </div>
+          </div>
+          <dl class="stats">
+            <div class="stat">
+              <dt>Battery</dt>
+              <dd>${battery === null ? '—' : `${battery}%`}</dd>
+              ${battery === null ? '' : `<div class="meter ${battery <= 20 ? 'low' : ''}"><span style="width:${battery}%"></span></div>`}
+            </div>
+            <div class="stat"><dt>Rooms</dt><dd>${device.rooms || '—'}</dd></div>
+            <div class="stat"><dt>Cleaning style</dt><dd>${device.profile?.workState ? 'Modern' : device.profile ? 'Classic' : '—'}</dd></div>
+          </dl>
+          ${hidden ? '' : pairingView(device.matter)}
+        </div>
+        <div class="card-footer">
+          <label class="switch"><input type="checkbox" data-action="show" ${hidden ? '' : 'checked'} />Show in Home</label>
+          <span class="spacer"></span>
+          ${device.matter && !hidden ? '<button class="btn btn-sm btn-ghost btn-danger" data-action="reset">Reset pairing</button>' : ''}
+        </div>
+      </article>`);
+  }
+
+  function pairingView(matter) {
+    if (!matter) {
+      return '';
+    }
+
+    if (matter.commissioned) {
+      return `<div class="paired">${ICON_CHECK}<span>Paired with Apple Home. To pair it again, remove it from the
+        Home app, reset pairing here, and restart Homebridge.</span></div>`;
+    }
+
+    if (!matter.qrCode) {
+      return '<div class="paired">Restart Homebridge to get this robot\'s pairing code.</div>';
+    }
+
+    const code = matter.manualPairingCode ?? '';
+    const pretty =
+      code.length === 11
+        ? `${code.slice(0, 4)}-${code.slice(4, 7)}-${code.slice(7)}`
+        : code;
+
+    return `
+      <div class="pairing">
+        <div class="qr" aria-label="Matter pairing code">${qrSvg(matter.qrCode, 2)}</div>
+        <div>
+          <h3>Pair with Apple Home</h3>
+          <p class="hint">Scan the code, or enter it by hand.</p>
+          <div class="pair-code">
+            <code>${esc(pretty)}</code>
+            <button class="btn btn-sm" data-action="copy" data-code="${esc(code)}">Copy</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // ── Actions ───────────────────────────────────────────────────────────
+
+  async function refresh() {
+    status = await homebridge.request('/status', { email: config.username });
+    render();
+  }
+
+  /** Run an action behind the spinner, telling the user if it fails */
+  async function busy(action) {
+    homebridge.showSpinner();
+
     try {
-      const currentConfig = await homebridge.getPluginConfig();
-
-      // ===== Device picker (add/remove/hide config entries from the My Devices tab) =====
-      // The control state is always computed from a fresh getPluginConfig() call,
-      // so staged-but-unsaved edits made in the Settings tab are respected
-      let pickerAccessories = [];
-      let removeConfirmTimer;
-      let removeAllConfirmTimer;
-
-      // The action buttons always show the settings-page arrow; the row text
-      // (and the button's aria-label) says what the arrow will do
-      const actionArrow =
-        '<i aria-hidden="true" class="fas fa-arrow-right"></i>';
-
-      // The platform matches device ids exactly (only whitespace is stripped),
-      // so the picker mirrors that rather than a looser comparison
-      const cleanId = (id) => (id || '').toString().replace(/\s+/g, '');
-
-      const getConfigBlocks = async () => {
-        const blocks = await homebridge.getPluginConfig();
-        if (!blocks.length) {
-          blocks.push({ name: 'Deebot' });
-        }
-        return blocks;
-      };
-
-      const findInConfig = (config, deviceId) => {
-        const target = cleanId(deviceId);
-        if (!Array.isArray(config.devices)) {
-          return null;
-        }
-        const index = config.devices.findIndex(
-          (entry) => entry && cleanId(entry.deviceId) === target,
-        );
-        return index === -1 ? null : { index };
-      };
-
-      const selectedAccessory = () => {
-        const deviceId = document.getElementById('deviceSelect').value;
-        return pickerAccessories.find(
-          (x) => x.context.ecoDeviceId === deviceId,
-        );
-      };
-
-      const setHideControl = (hidden) => {
-        const btn = document.getElementById('hideDeviceBtn');
-        btn.dataset.hidden = hidden ? 'yes' : 'no';
-        btn.innerHTML = actionArrow;
-        btn.setAttribute(
-          'aria-label',
-          hidden
-            ? 'Show this device in HomeKit'
-            : 'Hide this device from HomeKit',
-        );
-        document.getElementById('hideDeviceTitle').innerHTML = hidden
-          ? 'Show This Device'
-          : 'Hide This Device';
-        document.getElementById('hideDeviceText').innerHTML = hidden
-          ? 'Show this device in HomeKit again. The config entry is kept.'
-          : 'Hide this device from HomeKit. This adds the device to the config if needed.';
-      };
-
-      const setConfigButton = (inConfig) => {
-        const btn = document.getElementById('deviceConfigBtn');
-        clearTimeout(removeConfirmTimer);
-        delete btn.dataset.confirm;
-        btn.dataset.state = inConfig ? 'remove' : 'add';
-        btn.classList.remove('btn-danger');
-        btn.classList.add('btn-primary');
-        btn.innerHTML = actionArrow;
-        btn.setAttribute(
-          'aria-label',
-          inConfig
-            ? 'Remove this device from the config'
-            : 'Add this device to the config',
-        );
-        document.getElementById('deviceConfigTitle').innerHTML = inConfig
-          ? 'Remove This Device'
-          : 'Add This Device';
-        document.getElementById('deviceConfigText').innerHTML = inConfig
-          ? 'Remove this device from the plugin config.'
-          : 'Add this device to the plugin config.';
-      };
-
-      const addDeviceToConfig = (config, acc) => {
-        if (!Array.isArray(config.devices)) {
-          config.devices = [];
-        }
-        // label is included so the entry is identifiable in the config editor
-        config.devices.push({
-          label: acc.displayName,
-          deviceId: acc.context.ecoDeviceId,
-        });
-      };
-
-      document
-        .getElementById('deviceConfigBtn')
-        .addEventListener('click', async () => {
-          try {
-            const btn = document.getElementById('deviceConfigBtn');
-            const acc = selectedAccessory();
-            if (!acc) {
-              return;
-            }
-            const blocks = await getConfigBlocks();
-            const config = blocks[0];
-            const found = findInConfig(config, acc.context.ecoDeviceId);
-            if (btn.dataset.state === 'add') {
-              // The config may have changed since the button was drawn, so
-              // re-check and never add a duplicate - just correct the button
-              if (found) {
-                setConfigButton(true);
-                setHideControl(!!config.devices[found.index].ignoreDevice);
-                homebridge.toast.info(
-                  acc.displayName + ' is already in the config.',
-                  'Not Added',
-                );
-                return;
-              }
-              addDeviceToConfig(config, acc);
-              await homebridge.updatePluginConfig(blocks);
-              setConfigButton(true);
-              setHideControl(false);
-              homebridge.toast.success(
-                acc.displayName + ' added - press Save to apply.',
-                'Added To Config',
-              );
-            } else {
-              if (!found) {
-                setConfigButton(false);
-                setHideControl(false);
-                homebridge.toast.info(
-                  acc.displayName + ' is not in the config.',
-                  'Not Removed',
-                );
-                return;
-              }
-              const entry = config.devices[found.index];
-              const extraKeys = Object.keys(entry).filter(
-                (k) => !['deviceId', 'label'].includes(k),
-              );
-              if (extraKeys.length > 0 && btn.dataset.confirm !== 'yes') {
-                // The entry has settings beyond id and label which would be
-                // lost, so ask for a second click within five seconds
-                btn.dataset.confirm = 'yes';
-                btn.classList.remove('btn-primary');
-                btn.classList.add('btn-danger');
-                btn.innerHTML = actionArrow;
-                btn.setAttribute(
-                  'aria-label',
-                  'Confirm removing this device from the config',
-                );
-                document.getElementById('deviceConfigText').innerHTML =
-                  'This entry has extra settings which will be lost. Click again to remove it.';
-                removeConfirmTimer = setTimeout(
-                  () => setConfigButton(true),
-                  5000,
-                );
-                return;
-              }
-              config.devices.splice(found.index, 1);
-              if (config.devices.length === 0) {
-                delete config.devices;
-              }
-              await homebridge.updatePluginConfig(blocks);
-              setConfigButton(false);
-              setHideControl(false);
-              homebridge.toast.success(
-                acc.displayName + ' removed - press Save to apply.',
-                'Removed From Config',
-              );
-            }
-          } catch (err) {
-            homebridge.toast.error(err.message, 'Error');
-          }
-        });
-
-      document
-        .getElementById('hideDeviceBtn')
-        .addEventListener('click', async () => {
-          try {
-            const acc = selectedAccessory();
-            if (!acc) {
-              return;
-            }
-            const blocks = await getConfigBlocks();
-            const config = blocks[0];
-            let found = findInConfig(config, acc.context.ecoDeviceId);
-            const currentlyHidden =
-              document.getElementById('hideDeviceBtn').dataset.hidden === 'yes';
-            if (!currentlyHidden) {
-              // Hiding needs a config entry to carry the flag, so create one if
-              // the device is not in the config yet
-              if (!found) {
-                addDeviceToConfig(config, acc);
-                found = findInConfig(config, acc.context.ecoDeviceId);
-              }
-              config.devices[found.index].ignoreDevice = true;
-              await homebridge.updatePluginConfig(blocks);
-              setConfigButton(true);
-              setHideControl(true);
-              homebridge.toast.success(
-                acc.displayName +
-                  ' will be hidden from HomeKit - press Save to apply.',
-                'Device Hidden',
-              );
-            } else {
-              if (found) {
-                // Drop the flag rather than storing ignoreDevice false, to keep
-                // the entry clean
-                delete config.devices[found.index].ignoreDevice;
-                await homebridge.updatePluginConfig(blocks);
-              }
-              setConfigButton(!!found);
-              setHideControl(false);
-              homebridge.toast.success(
-                acc.displayName +
-                  ' will be shown in HomeKit - press Save to apply.',
-                'Device Unhidden',
-              );
-            }
-          } catch (err) {
-            homebridge.toast.error(err.message, 'Error');
-          }
-        });
-
-      document
-        .getElementById('addAllBtn')
-        .addEventListener('click', async () => {
-          try {
-            const blocks = await getConfigBlocks();
-            const config = blocks[0];
-            let added = 0;
-            let skipped = 0;
-            pickerAccessories.forEach((acc) => {
-              if (!acc.context?.ecoDeviceId) {
-                return;
-              }
-              if (findInConfig(config, acc.context.ecoDeviceId)) {
-                skipped += 1;
-                return;
-              }
-              addDeviceToConfig(config, acc);
-              added += 1;
-            });
-            if (added > 0) {
-              await homebridge.updatePluginConfig(blocks);
-              homebridge.toast.success(
-                added +
-                  ' device(s) added, ' +
-                  skipped +
-                  ' already in the config - press Save to apply.',
-                'Added To Config',
-              );
-            } else {
-              homebridge.toast.info(
-                'All devices are already in the config.',
-                'Nothing To Add',
-              );
-            }
-            const acc = selectedAccessory();
-            if (acc) {
-              const nowFound = findInConfig(config, acc.context.ecoDeviceId);
-              setConfigButton(!!nowFound);
-              if (nowFound) {
-                setHideControl(!!config.devices[nowFound.index].ignoreDevice);
-              }
-            }
-          } catch (err) {
-            homebridge.toast.error(err.message, 'Error');
-          }
-        });
-      const resetRemoveAllButton = () => {
-        const btn = document.getElementById('removeAllBtn');
-        clearTimeout(removeAllConfirmTimer);
-        delete btn.dataset.confirm;
-        btn.classList.remove('btn-danger');
-        btn.classList.add('btn-primary');
-        btn.innerHTML = actionArrow;
-        btn.setAttribute('aria-label', 'Remove all devices from the config');
-        document.getElementById('removeAllText').innerHTML =
-          'Remove every device from the plugin config.';
-      };
-
-      document
-        .getElementById('removeAllBtn')
-        .addEventListener('click', async () => {
-          try {
-            const btn = document.getElementById('removeAllBtn');
-            const blocks = await getConfigBlocks();
-            const config = blocks[0];
-            const total = Array.isArray(config.devices)
-              ? config.devices.length
-              : 0;
-            if (total === 0) {
-              resetRemoveAllButton();
-              homebridge.toast.info(
-                'There are no devices in the config.',
-                'Nothing To Remove',
-              );
-              return;
-            }
-            if (btn.dataset.confirm !== 'yes') {
-              // Removing everything always asks for a second click, since any
-              // settings on the entries would be lost
-              btn.dataset.confirm = 'yes';
-              btn.classList.remove('btn-primary');
-              btn.classList.add('btn-danger');
-              btn.innerHTML = actionArrow;
-              btn.setAttribute(
-                'aria-label',
-                'Confirm removing all devices from the config',
-              );
-              document.getElementById('removeAllText').innerHTML =
-                'Any settings on these entries will be lost. Click again to remove all ' +
-                total +
-                (total === 1 ? ' entry.' : ' entries.');
-              removeAllConfirmTimer = setTimeout(resetRemoveAllButton, 5000);
-              return;
-            }
-            delete config.devices;
-            await homebridge.updatePluginConfig(blocks);
-            resetRemoveAllButton();
-            setConfigButton(false);
-            setHideControl(false);
-            homebridge.toast.success(
-              total +
-                ' device entr' +
-                (total === 1 ? 'y' : 'ies') +
-                ' removed - press Save to apply.',
-              'Removed From Config',
-            );
-          } catch (err) {
-            homebridge.toast.error(err.message, 'Error');
-          }
-        });
-
-      // ===== End device picker =====
-      showIntro = () => {
-        homebridge.disableSaveButton?.();
-        const introContinue = document.getElementById('introContinue');
-        introContinue.addEventListener('click', () => {
-          homebridge.showSpinner();
-          document.getElementById('pageIntro').style.display = 'none';
-          document.getElementById('menuWrapper').style.display = 'inline-flex';
-          showSettings();
-          homebridge.hideSpinner();
-        });
-        document.getElementById('pageIntro').style.display = 'block';
-      };
-      showDevices = async () => {
-        homebridge.showSpinner();
-        // The save button stays enabled here so entries staged by the picker
-        // buttons can be saved without switching back to the Settings tab
-        homebridge.enableSaveButton?.();
-        homebridge.hideSchemaForm();
-        document.getElementById('menuHome').classList.remove('btn-elegant');
-        document.getElementById('menuHome').classList.add('btn-primary');
-        document.getElementById('menuDevices').classList.add('btn-elegant');
-        document.getElementById('menuDevices').classList.remove('btn-primary');
-        document.getElementById('menuSettings').classList.remove('btn-elegant');
-        document.getElementById('menuSettings').classList.add('btn-primary');
-        document.getElementById('pageSupport').style.display = 'none';
-        document.getElementById('pageDevices').style.display = 'block';
-
-        let useMatter = false;
-        try {
-          const matterStatus = await homebridge.request('/isMatterActive');
-          useMatter = matterStatus && matterStatus.active;
-        } catch {
-          // Fall back to HAP view if the check fails
-        }
-
-        if (useMatter) {
-          // ── Matter mode ────────────────────────────────────────────────
-          document.getElementById('deviceInfo').style.display = 'none';
-          document.getElementById('matterDeviceInfo').style.display = 'block';
-          const listEl = document.getElementById('matterDeviceList');
-          listEl.innerHTML =
-            '<p class="text-muted text-center">Loading Matter devices…</p>';
-          try {
-            const devices = await homebridge.request('/getMatterCommissioning');
-            if (!Array.isArray(devices) || devices.length === 0) {
-              listEl.innerHTML =
-                '<p class="text-center text-muted">No Matter devices found yet.<br>They appear here after Homebridge restarts with <strong>Use Matter</strong> enabled.</p>';
-            } else {
-              listEl.innerHTML = devices
-                .map(
-                  (d) => `
-                <div class="card mb-3">
-                  <div class="card-header d-flex justify-content-between align-items-center">
-                    <strong>${d.displayName}</strong>
-                    ${
-                      d.commissioned
-                        ? '<span class="badge badge-success">Commissioned</span>'
-                        : '<span class="badge badge-warning">Not Paired</span>'
-                    }
-                  </div>
-                  <div class="card-body p-2">
-                    <table class="table table-sm mb-0">
-                      <tbody>
-                        <tr><th style="width:40%">Serial Number</th><td>${d.serialNumber || 'N/A'}</td></tr>
-                        <tr><th>Manufacturer</th><td>${d.manufacturer || 'N/A'}</td></tr>
-                        <tr><th>Model</th><td>${d.model || 'N/A'}</td></tr>
-                        ${d.fabricCount ? `<tr><th>Fabrics</th><td>${d.fabricCount}</td></tr>` : ''}
-                        ${d.manualPairingCode ? `<tr><th>Pairing Code</th><td><code>${d.manualPairingCode}</code></td></tr>` : ''}
-                      </tbody>
-                    </table>
-                    ${
-                      !d.commissioned && d.qrCode
-                        ? `<p class="mt-2 mb-1 text-center small text-muted">Scan this QR code in the Home app or any Matter controller:</p>
-                         <p class="text-center"><img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(d.qrCode)}" alt="Matter QR code" style="width:180px;height:180px;image-rendering:pixelated;" /></p>
-                         <p class="text-center small text-muted">Or use the pairing code shown above.</p>`
-                        : d.commissioned
-                          ? `<div class="alert alert-warning mt-2 mb-0 p-2 text-left" style="font-size:0.8rem;">
-                               <strong>⚠ Seeing "Fabric not found" errors in Homebridge logs?</strong>
-                               The pairing data is out of sync with your Matter controller. To fix:
-                               <ol class="mb-0 mt-1 pl-3">
-                                 <li><strong>First</strong>, remove this device from your Home app (or Matter controller)</li>
-                                 <li>Click <strong>Reset Pairing</strong> below</li>
-                                 <li>Restart Homebridge</li>
-                                 <li>Re-pair using the new QR code</li>
-                               </ol>
-                             </div>`
-                          : '<p class="mt-2 mb-0 text-center small text-muted">QR code not yet available — restart Homebridge.</p>'
-                    }
-                    <div class="mt-3 text-center">
-                      <button class="btn btn-sm ${d.commissioned ? 'btn-danger' : 'btn-outline-secondary'}" onclick="resetMatterDevice('${d.uuid}', '${d.displayName}', ${d.commissioned}, this)">
-                        Reset Pairing
-                      </button>
-                      ${
-                        d.commissioned
-                          ? ''
-                          : '<p class="mt-1 mb-0 text-muted" style="font-size:0.75rem;">Clears commissioning data so the device can be re-paired after a Homebridge restart.</p>'
-                      }
-                    </div>
-                  </div>
-                </div>
-              `,
-                )
-                .join('');
-            }
-          } catch (err) {
-            listEl.innerHTML = `<p class="text-center text-danger">Error loading Matter devices: ${err.message}</p>`;
-          }
-        } else {
-          // ── HAP mode ───────────────────────────────────────────────────
-          document.getElementById('deviceInfo').style.display = 'block';
-          document.getElementById('matterDeviceInfo').style.display = 'none';
-          const cachedAccessories =
-            typeof homebridge.getCachedAccessories === 'function'
-              ? await homebridge.getCachedAccessories()
-              : await homebridge.request('/getCachedAccessories');
-          if (cachedAccessories.length > 0) {
-            cachedAccessories.sort((a, b) => {
-              return a.displayName.toLowerCase() > b.displayName.toLowerCase()
-                ? 1
-                : b.displayName.toLowerCase() > a.displayName.toLowerCase()
-                  ? -1
-                  : 0;
-            });
-          }
-          pickerAccessories = cachedAccessories;
-          const deviceSelect = document.getElementById('deviceSelect');
-          deviceSelect.innerHTML = '';
-          cachedAccessories.forEach((a) => {
-            const option = document.createElement('option');
-            option.text = a.displayName;
-            option.value = a.context.ecoDeviceId;
-            deviceSelect.add(option);
-          });
-          showDeviceInfo = async (deviceId) => {
-            homebridge.showSpinner();
-            const thisAcc = cachedAccessories.find(
-              (x) => x.context.ecoDeviceId === deviceId,
-            );
-            const context = thisAcc.context;
-            document.getElementById('displayName').innerHTML =
-              thisAcc.displayName;
-            document.getElementById('deviceId').innerHTML =
-              context.ecoDeviceId || 'N/A';
-            document.getElementById('deviceOnline').innerHTML = context.isOnline
-              ? '<i class="fas fa-circle mr-1 green-text"></i> Online'
-              : '<i class="fas fa-circle mr-1 red-text"></i> Offline';
-            document.getElementById('deviceModel').innerHTML =
-              context.ecoModel || 'N/A';
-            document.getElementById('deviceCompany').innerHTML =
-              context.ecoCompany || 'N/A';
-            document.getElementById('deviceClassResource').innerHTML =
-              (context.ecoClass || 'N/A') +
-              ' (' +
-              (context.ecoResource || 'N/A') +
-              ')';
-            document.getElementById('deviceIP').innerHTML =
-              context.ipAddress || 'N/A';
-            document.getElementById('deviceMac').innerHTML =
-              context.macAddress || 'N/A';
-            document.getElementById('imgIcon').innerHTML = context.ecoImage
-              ? '<img src="' + context.ecoImage + '" style="width: 150px;">'
-              : '';
-            document.getElementById('deviceTable').style.display =
-              'inline-table';
-            const configBlocks = await getConfigBlocks();
-            const configEntry = findInConfig(
-              configBlocks[0],
-              context.ecoDeviceId,
-            );
-            setConfigButton(!!configEntry);
-            setHideControl(
-              !!(
-                configEntry &&
-                configBlocks[0].devices[configEntry.index].ignoreDevice
-              ),
-            );
-            document.getElementById('configActionList').style.display = 'block';
-            homebridge.hideSpinner();
-          };
-          deviceSelect.addEventListener('change', (event) =>
-            showDeviceInfo(event.target.value),
-          );
-          if (cachedAccessories.length > 0) {
-            showDeviceInfo(cachedAccessories[0].context.ecoDeviceId);
-          } else {
-            const option = document.createElement('option');
-            option.text = 'No Devices';
-            deviceSelect.add(option);
-            deviceSelect.disabled = true;
-            document.getElementById('configActionList').style.display = 'none';
-          }
-        }
-
-        homebridge.hideSpinner();
-      };
-      showSupport = () => {
-        homebridge.showSpinner();
-        homebridge.disableSaveButton?.();
-        homebridge.hideSchemaForm();
-        document.getElementById('menuHome').classList.add('btn-elegant');
-        document.getElementById('menuHome').classList.remove('btn-primary');
-        document.getElementById('menuDevices').classList.remove('btn-elegant');
-        document.getElementById('menuDevices').classList.add('btn-primary');
-        document.getElementById('menuSettings').classList.remove('btn-elegant');
-        document.getElementById('menuSettings').classList.add('btn-primary');
-        document.getElementById('pageSupport').style.display = 'block';
-        document.getElementById('pageDevices').style.display = 'none';
-        homebridge.hideSpinner();
-      };
-      showSettings = () => {
-        homebridge.showSpinner();
-        homebridge.enableSaveButton?.();
-        document.getElementById('menuHome').classList.remove('btn-elegant');
-        document.getElementById('menuHome').classList.add('btn-primary');
-        document.getElementById('menuDevices').classList.remove('btn-elegant');
-        document.getElementById('menuDevices').classList.add('btn-primary');
-        document.getElementById('menuSettings').classList.add('btn-elegant');
-        document.getElementById('menuSettings').classList.remove('btn-primary');
-        document.getElementById('pageSupport').style.display = 'none';
-        document.getElementById('pageDevices').style.display = 'none';
-        homebridge.showSchemaForm();
-        homebridge.hideSpinner();
-      };
-      menuHome.addEventListener('click', () => showSupport());
-      menuDevices.addEventListener('click', () => showDevices());
-      menuSettings.addEventListener('click', () => showSettings());
-      if (currentConfig.length) {
-        document.getElementById('menuWrapper').style.display = 'inline-flex';
-        showSettings();
-      } else {
-        currentConfig.push({ name: 'Deebot' });
-        await homebridge.updatePluginConfig(currentConfig);
-        showIntro();
-      }
+      await action();
     } catch (err) {
-      homebridge.toast.error(err.message, 'Error');
+      homebridge.toast.error(err?.message ?? String(err), 'Ecovacs');
     } finally {
       homebridge.hideSpinner();
     }
-  })();
+  }
 
-  // The plugin settings page runs in a sandboxed iframe where window.confirm()
-  // is blocked and returns false without showing anything, so the button did
-  // nothing. Ask for confirmation in the page instead, the same way as the
-  // Remove All button: the first click arms the button and shows what will
-  // happen, and a second click within 5 seconds resets
-  const resetPairingTimers = {};
-  const restoreResetButton = (uuid, commissioned, btn) => {
-    clearTimeout(resetPairingTimers[uuid]);
-    delete resetPairingTimers[uuid];
-    delete btn.dataset.confirm;
-    btn.disabled = false;
-    btn.textContent = 'Reset Pairing';
-    btn.classList.toggle('btn-danger', commissioned);
-    btn.classList.toggle('btn-outline-secondary', !commissioned);
-    document.querySelector(`[data-reset-note="${uuid}"]`)?.remove();
-  };
+  async function signIn(code) {
+    const reply = await homebridge.request('/sign-in', { ...config, code });
 
-  resetMatterDevice = async (uuid, displayName, commissioned, btn) => {
-    if (btn.dataset.confirm !== 'yes') {
-      btn.dataset.confirm = 'yes';
-      btn.textContent = 'Click again to confirm reset';
-      btn.classList.add('btn-danger');
-      btn.classList.remove('btn-outline-secondary');
-      const note = document.createElement('p');
-      note.className = 'mt-1 mb-0 small text-danger';
-      note.dataset.resetNote = uuid;
-      note.textContent = commissioned
-        ? `Make sure "${displayName}" has been removed from your Home app (or Matter controller) first, otherwise you will see repeated "Fabric not found" errors. Restart Homebridge afterwards and re-pair with the new QR code.`
-        : `This clears the commissioning data for "${displayName}". Restart Homebridge afterwards to get a new QR code.`;
-      btn.insertAdjacentElement('afterend', note);
-      resetPairingTimers[uuid] = setTimeout(
-        () => restoreResetButton(uuid, commissioned, btn),
-        5000,
+    if (reply.codeNeeded) {
+      homebridge.toast.info(
+        'Ecovacs emailed you a sign-in code.',
+        'Check your email',
       );
+    } else {
+      homebridge.toast.success(
+        'Restart Homebridge to bring in your robots.',
+        'Signed in',
+      );
+      tab = 'robots';
+    }
+
+    await refresh();
+  }
+
+  root.addEventListener('submit', (event) => {
+    event.preventDefault();
+
+    const form = event.target;
+
+    if (form.id === 'sign-in-form') {
+      busy(async () => {
+        await saveConfig({
+          useYeedi: form.brand.value === 'yeedi',
+          username: form.username.value.trim(),
+          password: form.password.value,
+          countryCode: form.countryCode.value.trim().toUpperCase(),
+        });
+        await signIn();
+      });
+    } else if (form.id === 'code-form') {
+      busy(() => signIn(form.code.value.trim()));
+    }
+  });
+
+  root.addEventListener('click', (event) => {
+    const target = event.target.closest('[data-tab], [data-action]');
+
+    if (!target || target.dataset.action === 'show') {
       return;
     }
-    clearTimeout(resetPairingTimers[uuid]);
-    delete resetPairingTimers[uuid];
-    delete btn.dataset.confirm;
-    document.querySelector(`[data-reset-note="${uuid}"]`)?.remove();
-    btn.disabled = true;
-    btn.textContent = 'Resetting…';
-    try {
-      const result = await homebridge.request('/resetMatterDevice', { uuid });
-      if (result && result.success) {
-        homebridge.toast.success(
-          `Pairing data cleared. Restart Homebridge to generate a new QR code.`,
-          displayName,
-        );
-        btn.textContent = 'Reset Done';
-      } else {
-        homebridge.toast.error(
-          result?.error || 'Unknown error',
-          'Reset Failed',
-        );
-        restoreResetButton(uuid, commissioned, btn);
-      }
-    } catch (err) {
-      homebridge.toast.error(err.message, 'Reset Failed');
-      restoreResetButton(uuid, commissioned, btn);
+
+    if (target.dataset.tab) {
+      tab = target.dataset.tab;
+      render();
+
+      return;
     }
-  };
+
+    const did = target.closest('[data-did]')?.dataset.did;
+    const device = status.devices.find((d) => d.did === did);
+
+    switch (target.dataset.action) {
+      case 'copy':
+        navigator.clipboard
+          .writeText(target.dataset.code)
+          .then(() =>
+            homebridge.toast.success('Pairing code copied.', 'Copied'),
+          );
+        break;
+      case 'reset':
+        if (
+          confirm(
+            `Reset the pairing of ${device.name}? Remove it from the Home app first.`,
+          )
+        ) {
+          busy(async () => {
+            await homebridge.request('/reset-pairing', { uuid: device.uuid });
+            homebridge.toast.success(
+              'Restart Homebridge for a new pairing code.',
+              'Pairing reset',
+            );
+            await refresh();
+          });
+        }
+        break;
+      case 'sign-out':
+        if (
+          confirm(
+            'Sign out of Ecovacs? The robots leave Apple Home after a restart.',
+          )
+        ) {
+          busy(async () => {
+            await homebridge.request('/sign-out');
+            await saveConfig({ password: undefined });
+            await refresh();
+          });
+        }
+        break;
+      case 'back':
+        busy(async () => {
+          await homebridge.request('/sign-out');
+          status = { ...status, codePending: false };
+          render();
+        });
+        break;
+    }
+  });
+
+  root.addEventListener('change', (event) => {
+    if (event.target.dataset.action === 'show') {
+      const did = event.target.closest('[data-did]').dataset.did;
+
+      busy(async () => {
+        await setHidden(did, !event.target.checked);
+        homebridge.toast.success('Restart Homebridge to apply.', 'Saved');
+        render();
+      });
+    }
+  });
+
+  // ── Start ─────────────────────────────────────────────────────────────
+
+  homebridge.addEventListener('ready', async () => {
+    await busy(async () => {
+      const [blocks, theme] = await Promise.all([
+        homebridge.getPluginConfig(),
+        homebridge.userCurrentLightingMode?.() ?? 'light',
+      ]);
+
+      config = blocks[0] ?? config;
+      root.dataset.theme = theme;
+      root.hidden = false;
+      await refresh();
+    });
+  });
+
+  // Keep the form and the page in step when the config is edited in Settings
+  homebridge.addEventListener('configChanged', (event) => {
+    config = event.data?.[0] ?? config;
+  });
 </script>

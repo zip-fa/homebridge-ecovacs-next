@@ -1,169 +1,131 @@
 import { createHash } from 'node:crypto';
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { HomebridgePluginUiServer } from '@homebridge/plugin-ui-utils';
+import {
+  HomebridgePluginUiServer,
+  RequestError,
+} from '@homebridge/plugin-ui-utils';
 
-const PLUGIN_NAME = 'homebridge-ecovacs-next';
+// The compiled plugin, next to this file in dist
+import { CodeNeeded, signIn } from '../account/sign-in.js';
+import { Store } from '../account/store.js';
+import { STORE_DIR } from '../settings.js';
 
 /**
- * Derives the Matter storage folder name for a given accessory UUID.
- * Mirrors Homebridge ExternalMatterAccessoryPublisher logic:
- *   advertiseAddress = sha1(uuid) → xx:xx:xx:xx:xx:xx → uppercase MAC
- *   uniqueId = advertiseAddress.replace(/:/g, '')
+ * The settings page's server: signs in to Ecovacs, lists the robots the
+ * plugin last saw, and reads or resets their Matter pairing.
  */
-function matterStorageDirForUuid(uuid) {
-  const hash = createHash('sha1').update(uuid).digest('hex');
-  let i = 0;
-  const mac = 'xx:xx:xx:xx:xx:xx'.replace(/x/g, () => hash[i++]).toUpperCase();
-  return mac.replace(/:/g, '');
-}
-
-class PluginUiServer extends HomebridgePluginUiServer {
+class EcovacsUiServer extends HomebridgePluginUiServer {
   constructor() {
     super();
 
-    /**
-     * Returns commissioning data (qrCode, manualPairingCode, commissioned, etc.)
-     * for every external Matter accessory registered by this plugin.
-     * Payload: { uuid: string } — if provided, filters to that UUID.
-     */
-    this.onRequest('/getMatterCommissioning', async ({ uuid } = {}) => {
-      const storagePath = this.homebridgeStoragePath;
-      if (!storagePath) {
-        return [];
-      }
-
-      const matterPath = join(storagePath, 'matter');
-      const results = [];
-
-      let dirs;
-      try {
-        dirs = await readdir(matterPath, { withFileTypes: true });
-      } catch {
-        // Matter directory doesn't exist yet
-        return [];
-      }
-
-      for (const dirent of dirs) {
-        if (!dirent.isDirectory()) {
-          continue;
-        }
-        const dir = join(matterPath, dirent.name);
-
-        // Read accessories.json to find our plugin's accessories
-        let accessories;
-        try {
-          const raw = await readFile(join(dir, 'accessories.json'), 'utf8');
-          accessories = JSON.parse(raw);
-        } catch {
-          continue;
-        }
-
-        // Filter to accessories belonging to this plugin
-        const ours = Array.isArray(accessories)
-          ? accessories.filter((a) => a.plugin === PLUGIN_NAME)
-          : [];
-        if (ours.length === 0) {
-          continue;
-        }
-
-        // If a specific UUID was requested, skip non-matching
-        if (uuid && !ours.some((a) => a.uuid === uuid)) {
-          continue;
-        }
-
-        // Read commissioning.json
-        let commissioning = {};
-        try {
-          const raw = await readFile(join(dir, 'commissioning.json'), 'utf8');
-          commissioning = JSON.parse(raw);
-        } catch {
-          // no commissioning data yet
-        }
-
-        for (const acc of ours) {
-          results.push({
-            uuid: acc.uuid,
-            displayName: acc.displayName,
-            serialNumber: acc.serialNumber,
-            manufacturer: acc.manufacturer,
-            model: acc.model,
-            qrCode: commissioning.qrCode || null,
-            manualPairingCode: commissioning.manualPairingCode || null,
-            commissioned: commissioning.commissioned || false,
-            fabricCount: commissioning.fabricCount || 0,
-          });
-        }
-      }
-
-      return results;
-    });
-
-    /**
-     * Returns whether Matter devices are present for this plugin.
-     * The UI uses this to decide whether to show the Matter or HAP device view.
-     */
-    this.onRequest('/isMatterActive', async () => {
-      const storagePath = this.homebridgeStoragePath;
-      if (!storagePath) {
-        return { active: false };
-      }
-      const matterPath = join(storagePath, 'matter');
-      try {
-        const dirs = await readdir(matterPath, { withFileTypes: true });
-        for (const dirent of dirs) {
-          if (!dirent.isDirectory()) {
-            continue;
-          }
-          const dir = join(matterPath, dirent.name);
-          let accessories;
-          try {
-            const raw = await readFile(join(dir, 'accessories.json'), 'utf8');
-            accessories = JSON.parse(raw);
-          } catch {
-            continue;
-          }
-          const ours = Array.isArray(accessories)
-            ? accessories.filter((a) => a.plugin === PLUGIN_NAME)
-            : [];
-          if (ours.length > 0) {
-            return { active: true };
-          }
-        }
-      } catch {
-        // Matter directory doesn't exist
-      }
-      return { active: false };
-    });
-
-    /**
-     * Wipes the Matter storage folder for a given accessory UUID so it becomes
-     * unpaired and will get a fresh QR code on the next Homebridge restart.
-     * Payload: { uuid: string }
-     */
-    this.onRequest('/resetMatterDevice', async ({ uuid } = {}) => {
-      if (!uuid) {
-        return { success: false, error: 'uuid is required' };
-      }
-      const storagePath = this.homebridgeStoragePath;
-      if (!storagePath) {
-        return { success: false, error: 'homebridgeStoragePath not available' };
-      }
-
-      const dirName = matterStorageDirForUuid(uuid);
-      const targetPath = join(storagePath, 'matter', dirName);
-
-      try {
-        await rm(targetPath, { recursive: true, force: true });
-        return { success: true };
-      } catch (err) {
-        return { success: false, error: err.message };
-      }
-    });
-
+    this.onRequest('/status', ({ email } = {}) => this.status(email));
+    this.onRequest('/sign-in', (credentials) => this.signIn(credentials));
+    this.onRequest('/sign-out', () =>
+      rm(join(this.storeDir, 'account.json'), { force: true }),
+    );
+    this.onRequest('/reset-pairing', ({ uuid } = {}) =>
+      rm(matterDir(this.homebridgeStoragePath, uuid), {
+        recursive: true,
+        force: true,
+      }),
+    );
     this.ready();
+  }
+
+  get storeDir() {
+    return join(this.homebridgeStoragePath, STORE_DIR);
+  }
+
+  /** The sign-in, and each robot with its Matter pairing */
+  async status(email) {
+    if (!email) {
+      return { signedIn: false, codePending: false, devices: [] };
+    }
+
+    const stored = await new Store(this.storeDir).read(email);
+    const devices = await Promise.all(
+      (stored.devices ?? []).map(async (device) => ({
+        ...device,
+        matter: await this.pairing(device.uuid),
+      })),
+    );
+
+    return {
+      signedIn: Boolean(stored.session),
+      codePending: Boolean(stored.riskCheck),
+      devices,
+    };
+  }
+
+  /** The robot's Matter pairing, or null while it is not on Matter */
+  async pairing(uuid) {
+    try {
+      const file = join(
+        matterDir(this.homebridgeStoragePath, uuid),
+        'commissioning.json',
+      );
+      const { qrCode, manualPairingCode, commissioned } = JSON.parse(
+        await readFile(file, 'utf8'),
+      );
+
+      return {
+        qrCode: qrCode ?? null,
+        manualPairingCode: manualPairingCode ?? null,
+        commissioned: Boolean(commissioned),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Sign in with the password, and the emailed code once Ecovacs asks */
+  async signIn({ useYeedi, countryCode, username, password, code }) {
+    if (!countryCode || !username || !password) {
+      throw new RequestError('Enter the country, email and password', {});
+    }
+
+    try {
+      await signIn(
+        {
+          brand: useYeedi ? 'yeedi' : 'ecovacs',
+          country: countryCode,
+          email: username,
+          password,
+        },
+        new Store(this.storeDir),
+        code?.trim() || undefined,
+      );
+
+      return { signedIn: true };
+    } catch (err) {
+      if (err instanceof CodeNeeded) {
+        return { signedIn: false, codeNeeded: true };
+      }
+
+      throw new RequestError(err.message, {});
+    }
   }
 }
 
-(() => new PluginUiServer())();
+/**
+ * The folder Homebridge keeps a Matter accessory's pairing in, named as its
+ * ExternalMatterAccessoryPublisher names it: the first six bytes of
+ * sha1(uuid), in uppercase hex
+ */
+function matterDir(storagePath, uuid) {
+  if (!/^[0-9a-f-]{36}$/i.test(uuid ?? '')) {
+    throw new RequestError('Not an accessory UUID', {});
+  }
+
+  const id = createHash('sha1')
+    .update(uuid)
+    .digest('hex')
+    .slice(0, 12)
+    .toUpperCase();
+
+  return join(storagePath, 'matter', id);
+}
+
+(() => new EcovacsUiServer())();

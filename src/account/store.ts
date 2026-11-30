@@ -14,6 +14,8 @@ export interface DeviceSnapshot {
   online: boolean;
   battery?: number;
   activity?: string;
+  charging?: boolean;
+  docked?: boolean;
   rooms: number;
   profile?: RobotProfile;
 }
