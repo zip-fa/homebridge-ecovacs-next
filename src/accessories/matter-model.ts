@@ -38,6 +38,93 @@ export function runMode(state: RobotState, mapping: boolean): number {
   return mapping ? RUN_MODE.mapping : RUN_MODE.cleaning;
 }
 
+// ── Refusals ─────────────────────────────────────────────────────────────
+
+/** ChangeToMode statuses (Mode Base, 1.10.7.2.1) */
+const MODE_CHANGE = { genericFailure: 2, invalidInMode: 3, stuck: 65 };
+
+/** SelectAreas and SkipArea statuses (Service Area, 1.17.7) */
+export const AREA_STATUS = {
+  invalidInMode: 2,
+  invalidSkippedArea: 3,
+};
+
+export interface ModeChangeAnswer {
+  status: number;
+  statusText: string;
+}
+
+/**
+ * Why the run mode can not change to `mode` now, or nothing when it can: a
+ * clean does not start over one under way, nor while the robot has a fault
+ */
+export function runModeRefusal(
+  state: RobotState,
+  mode: number,
+): ModeChangeAnswer | undefined {
+  if (mode === RUN_MODE.idle) {
+    return undefined;
+  }
+
+  if (state.activity === 'cleaning') {
+    return {
+      status: MODE_CHANGE.invalidInMode,
+      statusText: 'Already cleaning',
+    };
+  }
+
+  const { errorStateId, errorStateDetails = '' } = operationalError(
+    state.errors,
+  );
+
+  if (errorStateId === ERROR.none) {
+    return undefined;
+  }
+
+  // The run mode statuses 65 to 72 are the operational errors of the same
+  // numbers; a jammed wheel or brush is the robot being stuck
+  if (
+    errorStateId === ERROR.wheelsJammed ||
+    errorStateId === ERROR.brushJammed
+  ) {
+    return { status: MODE_CHANGE.stuck, statusText: errorStateDetails };
+  }
+
+  return {
+    status:
+      errorStateId >= ERROR.stuck && errorStateId <= ERROR.lowBattery
+        ? errorStateId
+        : MODE_CHANGE.genericFailure,
+    statusText: errorStateDetails,
+  };
+}
+
+export interface OperationalAnswer {
+  commandResponseState: { errorStateId: number; errorStateDetails?: string };
+}
+
+/** Why the robot can not resume now, or nothing when it can */
+export function resumeRefusal(
+  state: RobotState,
+): OperationalAnswer | undefined {
+  const fault = operationalError(state.errors);
+
+  if (fault.errorStateId !== ERROR.none) {
+    return { commandResponseState: fault };
+  }
+
+  if (state.activity !== 'paused') {
+    return {
+      commandResponseState: {
+        errorStateId: ERROR.commandInvalidInState,
+        errorStateDetails: 'Not paused',
+      },
+    };
+  }
+
+  return undefined;
+}
+
 // ── Clean mode ───────────────────────────────────────────────────────────
 
 const TAG = {
@@ -165,6 +252,7 @@ export const operationalStates = Object.values(OPERATIONAL).map(
 const ERROR = {
   none: 0,
   unableToComplete: 2,
+  commandInvalidInState: 3,
   dockNotFound: 64,
   stuck: 65,
   dustBinMissing: 66,

@@ -24,3 +24,12 @@ export async function answerWithin(
     clearTimeout(timer);
   }
 }
+
+/** Homebridge 2.5.1 and later pass a handler's answer on to the controller */
+export function answersCommands(version: string): boolean {
+  const [major = 0, minor = 0, patch = 0] = version
+    .split(/[.-]/)
+    .map((part) => Number(part) || 0);
+
+  return major !== 2 ? major > 2 : minor !== 5 ? minor > 5 : patch >= 1;
+}

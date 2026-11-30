@@ -5,9 +5,11 @@ import type { Furniture, Room, RobotState } from '../robot/state.js';
 import { robotUuid } from '../account/account.js';
 import { isUnfinished, SUCTION } from '../robot/robot.js';
 
-import { answerWithin } from './answer.js';
+import { answersCommands, answerWithin } from './answer.js';
 import type { CleanSetting } from './matter-model.js';
+import type { ModeChangeAnswer } from './matter-model.js';
 import {
+  AREA_STATUS,
   areaIdOf,
   areaOfTask,
   cleanModeOf,
@@ -22,9 +24,11 @@ import {
   powerSource,
   PROGRESS,
   queueProgress,
+  resumeRefusal,
   RUN_MODE,
   roomAt,
   runMode,
+  runModeRefusal,
   runModes,
   serviceArea,
 } from './matter-model.js';
@@ -55,7 +59,9 @@ type Clusters = Record<string, Record<string, unknown>>;
  *   robots get tasks added and dropped, older ones start again
  *
  * Every command is answered within a few seconds even when the cloud is
- * slow, so Home does not time out; a late failure is logged
+ * slow, so Home does not time out; a late failure is logged. A command the
+ * robot can not take now is refused with Matter's reason (dust bin full,
+ * stuck, not cleaning ...) on Homebridge 2.5.1 and later, which pass it on
  * - powerSource: the battery and its charging
  * - identify: the robot says where it is
  */
@@ -72,6 +78,8 @@ export class MatterRobot {
   private mapping = false;
   /** The clean setting last chosen, which the clean mode shows */
   private cleanKind: CleanSetting['kind'] = 'suction';
+  /** Whether Homebridge passes a handler's answer on to the controller */
+  private readonly answers: boolean;
 
   constructor(
     private readonly api: API,
@@ -79,6 +87,7 @@ export class MatterRobot {
     private readonly log: Log,
   ) {
     this.uuid = robotUuid(robot.device.did);
+    this.answers = answersCommands(api.serverVersion);
     robot.on('state', (state) => this.onState(state));
   }
 
@@ -123,7 +132,14 @@ export class MatterRobot {
       handlers: {
         rvcRunMode: {
           changeToMode: ({ newMode }) =>
-            this.run('change the run mode', () => this.changeRunMode(newMode)),
+            this.refuseOr(
+              runModeRefusal(this.robot.state, newMode),
+              (answer: ModeChangeAnswer) => answer.statusText,
+              () =>
+                this.run('change the run mode', () =>
+                  this.changeRunMode(newMode),
+                ),
+            ),
         },
         rvcCleanMode: {
           changeToMode: ({ newMode }) =>
@@ -133,14 +149,29 @@ export class MatterRobot {
         },
         rvcOperationalState: {
           pause: () => this.run('pause', () => this.robot.pause()),
-          resume: () => this.run('resume', () => this.resume()),
+          resume: () =>
+            this.refuseOr(
+              resumeRefusal(this.robot.state),
+              (answer) =>
+                answer.commandResponseState.errorStateDetails ?? 'Not paused',
+              () => this.run('resume', () => this.robot.resume()),
+            ),
           goHome: () => this.run('send home', () => this.robot.goHome()),
         },
         serviceArea: {
           selectAreas: ({ newAreas }) =>
-            this.run('change the areas', () => this.selectAreas(newAreas)),
+            this.refuseOr(
+              this.selectRefusal(newAreas),
+              (answer) => answer.statusText,
+              () =>
+                this.run('change the areas', () => this.selectAreas(newAreas)),
+            ),
           skipArea: ({ skippedArea }) =>
-            this.run('skip the area', () => this.skipArea(skippedArea)),
+            this.refuseOr(
+              this.skipRefusal(skippedArea),
+              (answer) => answer.statusText,
+              () => this.run('skip the area', () => this.skipArea(skippedArea)),
+            ),
         },
         identify: {
           identify: ({ identifyTime }) =>
@@ -169,18 +200,12 @@ export class MatterRobot {
   // ── Commands ───────────────────────────────────────────────────────────
 
   private async changeRunMode(mode: number): Promise<void> {
-    const { activity } = this.robot.state;
     const busy = isRunning(this.robot.state);
 
     if (mode === RUN_MODE.idle) {
       this.mapping = false;
 
       return busy ? this.robot.stop() : undefined;
-    }
-
-    // Matter allows no move from one task to another without going idle
-    if (activity === 'cleaning') {
-      throw new this.matter.status.InvalidInState('Already cleaning');
     }
 
     if (busy) {
@@ -203,22 +228,10 @@ export class MatterRobot {
    * keeps a clean queue; otherwise the clean starts again without it
    */
   private async skipArea(areaId: number): Promise<void> {
-    const { state } = this.robot;
-
-    if (!isRunning(state)) {
-      throw new this.matter.status.InvalidInState('Not cleaning');
-    }
-
-    const task = state.queue.find(
-      (t) => isUnfinished(t) && areaOfTask(state, t) === areaId,
-    );
+    const task = this.unfinishedTaskOf(areaId);
 
     if (task && (await this.robot.skip(task))) {
       return;
-    }
-
-    if (state.queue.length && !task) {
-      throw new this.matter.status.InvalidInState('That area is done');
     }
 
     // No queue: clean again what is left of the selected areas
@@ -260,14 +273,6 @@ export class MatterRobot {
     }
   }
 
-  private async resume(): Promise<void> {
-    if (this.robot.state.activity !== 'paused') {
-      throw new this.matter.status.InvalidInState('Not paused');
-    }
-
-    return this.robot.resume();
-  }
-
   /**
    * Keep the areas to clean next. Mid-clean, change the clean under way to
    * them: on robots with a clean queue by adding and dropping tasks, as the
@@ -288,12 +293,6 @@ export class MatterRobot {
     }
 
     if (isRunning(state)) {
-      if (this.mapping || !areas.length) {
-        throw new this.matter.status.InvalidInState(
-          'Pick the areas before the clean starts',
-        );
-      }
-
       await this.changeRunningAreas(areas);
     }
 
@@ -349,6 +348,67 @@ export class MatterRobot {
         areas.includes(furnitureAreaIdOf(state, item)),
       ),
     };
+  }
+
+  // ── Refusals ───────────────────────────────────────────────────────────
+
+  /** A mid-clean change of areas needs some areas, and no mapping run */
+  private selectRefusal(areas: number[]): ModeChangeAnswer | undefined {
+    if (isRunning(this.robot.state) && (this.mapping || !areas.length)) {
+      return {
+        status: AREA_STATUS.invalidInMode,
+        statusText: 'Pick the areas before the clean starts',
+      };
+    }
+
+    return undefined;
+  }
+
+  /** Only an area still to clean, in a clean under way, can be skipped */
+  private skipRefusal(areaId: number): ModeChangeAnswer | undefined {
+    const { state } = this.robot;
+
+    if (!isRunning(state)) {
+      return { status: AREA_STATUS.invalidInMode, statusText: 'Not cleaning' };
+    }
+
+    if (state.queue.length && !this.unfinishedTaskOf(areaId)) {
+      return {
+        status: AREA_STATUS.invalidSkippedArea,
+        statusText: 'That area is done',
+      };
+    }
+
+    return undefined;
+  }
+
+  private unfinishedTaskOf(areaId: number) {
+    const { state } = this.robot;
+
+    return state.queue.find(
+      (t) => isUnfinished(t) && areaOfTask(state, t) === areaId,
+    );
+  }
+
+  /**
+   * Refuse a command with Matter's answer when there is one, else run it.
+   * Homebridge before 2.5.1 ignores a handler's answer and would take the
+   * command as done, so there it fails with the reason as a status error
+   */
+  private refuseOr<T>(
+    refusal: T | undefined,
+    reason: (answer: T) => string,
+    command: () => Promise<void>,
+  ): T | Promise<void> {
+    if (refusal === undefined) {
+      return command();
+    }
+
+    if (this.answers) {
+      return refusal;
+    }
+
+    throw new this.matter.status.InvalidInState(reason(refusal));
   }
 
   /** Run a command, reporting a failure to the controller as one */

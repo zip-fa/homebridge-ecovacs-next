@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { answerWithin } from './answer.js';
+import { answersCommands, answerWithin } from './answer.js';
 
 describe('answerWithin', () => {
   afterEach(() => {
@@ -38,5 +38,15 @@ describe('answerWithin', () => {
     fail(new Error('too late'));
     await vi.advanceTimersByTimeAsync(0);
     expect(late).toHaveBeenCalledWith(new Error('too late'));
+  });
+});
+
+describe('answersCommands', () => {
+  it('is true from Homebridge 2.5.1 on', () => {
+    expect(answersCommands('2.5.0')).toBe(false);
+    expect(answersCommands('2.0.2-alpha.3')).toBe(false);
+    expect(answersCommands('2.5.1')).toBe(true);
+    expect(answersCommands('2.6.0-beta.2')).toBe(true);
+    expect(answersCommands('3.0.0')).toBe(true);
   });
 });

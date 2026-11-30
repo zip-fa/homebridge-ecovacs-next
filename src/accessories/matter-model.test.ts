@@ -17,9 +17,11 @@ import {
   operationalState,
   powerSource,
   queueProgress,
+  resumeRefusal,
   roomAt,
   roomName,
   runMode,
+  runModeRefusal,
   serviceArea,
 } from './matter-model.js';
 
@@ -46,6 +48,54 @@ describe('run mode', () => {
     );
     expect(runMode(state({ activity: 'cleaning' }), true)).toBe(
       RUN_MODE.mapping,
+    );
+  });
+});
+
+describe('refusals', () => {
+  it('lets a clean start, or the robot stop, when nothing is in the way', () => {
+    expect(runModeRefusal(state(), RUN_MODE.cleaning)).toBeUndefined();
+    expect(
+      runModeRefusal(state({ activity: 'cleaning' }), RUN_MODE.idle),
+    ).toBeUndefined();
+  });
+
+  it('refuses a clean over one under way', () => {
+    expect(
+      runModeRefusal(state({ activity: 'cleaning' }), RUN_MODE.mapping),
+    ).toEqual({ status: 3, statusText: 'Already cleaning' });
+  });
+
+  it('refuses a clean with the fault that stops it', () => {
+    expect(runModeRefusal(state({ errors: [114] }), RUN_MODE.cleaning)).toEqual(
+      { status: 67, statusText: 'Dust bin full' },
+    );
+    expect(runModeRefusal(state({ errors: [108] }), RUN_MODE.cleaning)).toEqual(
+      { status: 65, statusText: 'Side brush tangled' },
+    );
+    expect(runModeRefusal(state({ errors: [302] }), RUN_MODE.cleaning)).toEqual(
+      { status: 2, statusText: 'Dirty water tank full' },
+    );
+    expect(
+      runModeRefusal(state({ errors: [1021] }), RUN_MODE.cleaning),
+    ).toBeUndefined();
+  });
+
+  it('resumes only a paused robot without a fault', () => {
+    expect(resumeRefusal(state({ activity: 'paused' }))).toBeUndefined();
+    expect(resumeRefusal(state({ activity: 'idle' }))).toEqual({
+      commandResponseState: {
+        errorStateId: 3,
+        errorStateDetails: 'Not paused',
+      },
+    });
+    expect(resumeRefusal(state({ activity: 'paused', errors: [101] }))).toEqual(
+      {
+        commandResponseState: {
+          errorStateId: 72,
+          errorStateDetails: 'Battery low',
+        },
+      },
     );
   });
 });
